@@ -70,8 +70,10 @@ def main() -> int:
             vel = ego.get_velocity()
             ang = ego.get_angular_velocity()
             loc, rot = tf.location, tf.rotation
-            yaw = math.radians(rot.yaw)
-            pitch = math.radians(rot.pitch)
+            # CARLA（左手系）→ ROS（右手系、y 反転）。位置の y を反転するので yaw と pitch も
+            # 符号を反転する（carla-ros-bridge と同じ）。反転しないと進行方向と姿勢が食い違う。
+            yaw = -math.radians(rot.yaw)
+            pitch = -math.radians(rot.pitch)
             roll = math.radians(rot.roll)
             cy, sy = math.cos(yaw * 0.5), math.sin(yaw * 0.5)
             cp, sp = math.cos(pitch * 0.5), math.sin(pitch * 0.5)

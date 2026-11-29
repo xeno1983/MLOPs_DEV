@@ -246,15 +246,17 @@ class BagWriter:
             )
 
         if imu is not None:
-            # CARLA IMU: compass is yaw from North (deg). Use as orientation yaw.
+            # CARLA IMU compass: ラジアン、北 = UE の -y、時計回りに増える。
+            # ROS（x 前・y 左・z 上、反時計回りが正）の yaw は pi/2 - compass。
             compass = float(getattr(imu, "compass", 0.0) or 0.0)
-            qx, qy, qz, qw = _quat_from_yaw(-compass)
+            qx, qy, qz, qw = _quat_from_yaw(math.degrees(math.pi / 2.0 - compass))
+            # 左手系 → 右手系（y 反転）。加速度は y だけ、角速度は x と z が反転する。
             ax = float(imu.accelerometer.x)
             ay = float(-imu.accelerometer.y)
             az = float(imu.accelerometer.z)
-            gx = float(imu.gyroscope.x)
-            gy = float(-imu.gyroscope.y)
-            gz = float(imu.gyroscope.z)
+            gx = float(-imu.gyroscope.x)
+            gy = float(imu.gyroscope.y)
+            gz = float(-imu.gyroscope.z)
             cov0 = np.zeros(9, dtype=np.float64)
             imu_msg = self.Imu(
                 header=self.Header(stamp=self._stamp(t_ns), frame_id="imu"),
@@ -269,7 +271,9 @@ class BagWriter:
                 self.conn_imu, t_ns, self.typestore.serialize_cdr(imu_msg, "sensor_msgs/msg/Imu")
             )
 
-        qx, qy, qz, qw = _quat_from_yaw(rot.yaw)
+        # CARLA の yaw は時計回りが正（左手系）。位置の y を反転して ROS 座標にしているので、
+        # yaw も符号を反転する。反転しないと進行方向と姿勢が食い違い、自車座標の軌跡が壊れる。
+        qx, qy, qz, qw = _quat_from_yaw(-rot.yaw)
         speed = float(math.sqrt(vel.x**2 + vel.y**2 + vel.z**2))
         cov0 = np.zeros(36, dtype=np.float64)
         odom = self.Odometry(
