@@ -54,7 +54,7 @@ ROS のインストールは不要です（Python の `rosbags`）。トピッ�
 
 | 種別 | 例 | カタログ modality |
 |------|----|-------------------|
-| カメラ | `sensor_msgs/Image`, `CompressedImage` | `camera_front` / `rear` / `left` / `right` |
+| カメラ | `sensor_msgs/Image`, `CompressedImage` | `camera_<位置>`。位置はトピック名から `front` / `front_left` / `front_right` / `rear` / `rear_left` / `rear_right` / `left` / `right`（位置語が無ければ `front`）。同じ位置に別トピックがあれば 2 本目以降は `front_2` …。保存先は `cameras/<位置>/` |
 | IMU | `sensor_msgs/Imu` | `imu` |
 | GNSS | `sensor_msgs/NavSatFix` | `gnss` |
 | オドメトリ | `nav_msgs/Odometry` | `odom` |

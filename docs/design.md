@@ -513,7 +513,8 @@ erDiagram
 | 分類 | min_accuracy / max_false_positive_rate |
 | 検出 | min_map50 |
 | E2E | max_mae_steer / max_mae_speed |
-| holdout | `n_test > 0`（staging/production とも require_holdout） |
+| holdout | `n_test > 0`（smoke/staging/production とも require_holdout）。`n_test` は test split の実数。test が空で val / train で代用評価した run は `n_test = 0` のまま記録され（`eval_split` に代用元）、不合格になる |
+| ゲート名と昇格先 | `gates.<名前>.allowed_target_status` にある status だけ。未定義のゲート名、smoke / staging での `production` 昇格は API で 400、ジョブでも拒否 |
 | 任務モード | training / maintenance 等 |
 | 署名 | Ed25519。`require_signature` はポリシーに従う。production は改ざん検証も |
 

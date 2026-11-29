@@ -61,6 +61,30 @@ def run_data_qa(mission_id: str, confirm: bool = True, note: str = "") -> dict:
         if checks["has_lidar"] and not checks["has_camera"]:
             errors.append("LiDAR のみでは知覚データセットを切れません（カメラが必要）")
 
+    # AutoE2E（bag 原本から切出す）に使えるか。不可でも他の経路は使えるので警告に留める。
+    autoe2e = _autoe2e_check(mission_id)
+    if autoe2e is not None:
+        checks["autoe2e_ready"] = bool(autoe2e.get("ready"))
+        if not autoe2e.get("ready"):
+            warnings.append(
+                "AutoE2E（task=autoe2e）のデータセットは切れません: " + "; ".join(autoe2e.get("reasons") or [])
+            )
+
+    paths = {
+        "perception": checks["has_camera"],
+        "e2e": checks["has_camera"] and checks["has_action"],
+        "autoe2e": bool(autoe2e and autoe2e.get("ready")),
+    }
+    next_steps: list[str] = []
+    if paths["autoe2e"]:
+        next_steps.append("AutoE2E: 工程7で task=autoe2e（ラベル不要・ホスト GPU ワーカー）")
+    if paths["e2e"]:
+        next_steps.append("E2E（cmd_vel 教師）: 工程7で task=e2e（ラベル不要）")
+    if paths["perception"]:
+        next_steps.append("知覚（分類・検出）: 工程5でラベル付け")
+    if autoe2e is not None and not paths["autoe2e"]:
+        next_steps.append("AutoE2E は不可: " + "; ".join(autoe2e.get("reasons") or []))
+
     auto_ok = not errors
     passed = bool(confirm) and auto_ok
     with connect() as conn:
@@ -76,6 +100,7 @@ def run_data_qa(mission_id: str, confirm: bool = True, note: str = "") -> dict:
                 "note": note,
                 "confirm": confirm,
                 "e2e_path": e2e_path,
+                "autoe2e": autoe2e,
             },
         )
     if confirm and not auto_ok:
@@ -88,8 +113,20 @@ def run_data_qa(mission_id: str, confirm: bool = True, note: str = "") -> dict:
         "errors": errors,
         "passed": passed,
         "e2e_path": e2e_path,
-        "next": "知覚なら工程5、E2E（cmd_vel 教師）なら工程7へ",
+        "autoe2e": autoe2e,
+        "paths": paths,
+        "next": " / ".join(next_steps) or "知覚なら工程5、E2E（cmd_vel 教師）なら工程7へ",
     }
+
+
+def _autoe2e_check(mission_id: str) -> dict | None:
+    """AutoE2E 切出しの前提（長さ・カメラ・pose）。bag 原本が無いミッションは None。"""
+    try:
+        from ugv_mlops.autoe2e_vehicle import mission_autoe2e_readiness
+
+        return mission_autoe2e_readiness(mission_id)
+    except Exception as exc:  # 壊れた bag 等。データ確認そのものは止めない
+        return {"ready": False, "reasons": [f"bag を検査できませんでした: {exc}"], "notes": []}
 
 
 def run_label_review(mission_id: str, confirm: bool = True, note: str = "") -> dict:

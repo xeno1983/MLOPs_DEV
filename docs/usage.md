@@ -274,7 +274,7 @@ Invoke-RestMethod -Method POST http://localhost:8000/gate `
   -Body '{"run_id":"<run_id>","gate_name":"staging","target_status":"staging","mission_mode":"training"}'
 ```
 
-本番相当は `"gate_name":"production"`。公開短クリップ確認は `"gate_name":"smoke"`（ポータルでは合格後 status は `staging`）。閾値と段ごとの許容成果物は `configs/artifact_policy.yaml`。ゲートは実アーティファクトのサイズも検査する。通ると `model_id` と署名が付く。
+本番相当は `"gate_name":"production"`（`target_status` は `production` / `canary` / `staging`）。公開短クリップ確認は `"gate_name":"smoke"`（合格後 status は `staging` のみ）。`smoke` / `staging` ゲートで `target_status` を `production` にする要求と、未定義のゲート名は 400 で拒否される（`allowed_target_status`）。閾値と段ごとの許容成果物は `configs/artifact_policy.yaml`。ゲートは実アーティファクトのサイズも検査する。通ると `model_id` と署名が付く。
 
 ### 工程10 モデルを軽量化する
 

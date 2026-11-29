@@ -60,6 +60,8 @@ gates:
     require_signature: false
     require_holdout: true
     allowed_mission_modes: [training, maintenance, exercise, operation]
+    # このゲートに合格して付けられる status。ここに無い昇格先は拒否される。
+    allowed_target_status: [staging]
   staging:
     min_accuracy: 0.70
     max_false_positive_rate: 0.20
@@ -73,6 +75,7 @@ gates:
     require_signature: false
     require_holdout: true
     allowed_mission_modes: [training, maintenance, exercise, operation]
+    allowed_target_status: [staging]
   production:
     min_accuracy: 0.82
     max_false_positive_rate: 0.08
@@ -85,6 +88,7 @@ gates:
     require_holdout: true
     allowed_mission_modes: [training, maintenance]
     require_integrity: true
+    allowed_target_status: [staging, canary, production]
 
 tasks:
   obstacle_cls:

@@ -80,21 +80,70 @@ def _is_under(path: Path, parent: Path) -> bool:
         return False
 
 
+def camera_slot(text: str) -> str:
+    """トピック名やパスからカメラ位置を決める。
+
+    front / front_left / front_right / rear / rear_left / rear_right / left / right。
+    後方の左右（rear_left 等）を rear に潰さない。位置語が無ければ front。
+    """
+    lower = text.lower()
+    side = "left" if "left" in lower else "right" if "right" in lower else ""
+    if any(k in lower for k in ("rear", "back")):
+        return f"rear_{side}" if side else "rear"
+    if side:
+        return f"front_{side}" if "front" in lower else side
+    return "front"
+
+
 def camera_folder(topic: str) -> str:
-    return topic_modality(topic, "image").removeprefix("camera_")
+    return camera_slot(topic)
 
 
 def topic_modality(topic: str, kind: str) -> str:
-    lower = topic.lower()
     if kind == "image":
-        if any(k in lower for k in ("rear", "back")):
-            return "camera_rear"
-        if "left" in lower:
-            return "camera_left"
-        if "right" in lower:
-            return "camera_right"
-        return "camera_front"
+        return f"camera_{camera_slot(topic)}"
     return kind
+
+
+def assign_camera_folders(topics: list[str]) -> dict[str, str]:
+    """画像トピックごとに重複しない保存フォルダ名を割り当てる。
+
+    別トピックが同じ位置に解決された場合（例: /rgb/front/image と /rgb/image）は
+    2 本目以降を front_2, front_3 … にして、同じフォルダへの上書きを防ぐ。
+    位置語をトピック名に持つ方が素の名前を取る。結果はトピック集合だけで決まる。
+    """
+    def explicit(topic: str) -> bool:
+        lower = topic.lower()
+        return any(k in lower for k in ("front", "rear", "back", "left", "right"))
+
+    out: dict[str, str] = {}
+    used: set[str] = set()
+    for topic in sorted(set(topics), key=lambda t: (not explicit(t), t)):
+        slot = camera_slot(topic)
+        name, n = slot, 1
+        while name in used:
+            n += 1
+            name = f"{slot}_{n}"
+        used.add(name)
+        out[topic] = name
+    return out
+
+
+def camera_modality_from_relpath(rel: str) -> str:
+    """展開済み画像の相対パスから modality を決める。
+
+    cameras/<フォルダ>/... ならフォルダ名をそのまま使う（抽出時の割り当てと往復で一致する）。
+    それ以外はパス中の位置語から推定する。
+    """
+    parts = [p for p in rel.replace("\\", "/").split("/") if p]
+    lowered = [p.lower() for p in parts]
+    if "cameras" in lowered:
+        idx = lowered.index("cameras")
+        if idx + 1 < len(parts) - 1:  # cameras/ の直後がファイルでなくフォルダ
+            folder = "".join(c if c.isalnum() else "_" for c in lowered[idx + 1]).strip("_")
+            if folder:
+                return f"camera_{folder}"
+    return f"camera_{camera_slot(rel)}"
 
 
 def classify_msg(topic: str, msgtype: str) -> str | None:
@@ -174,6 +223,16 @@ def extract_bags(bags: list[Path], dest_dir: Path) -> dict:
                 {"topic": c.topic, "msgtype": c.msgtype, "kind": classify_msg(c.topic, c.msgtype)}
                 for c in reader.connections
             ]
+            folders = assign_camera_folders(
+                [
+                    c.topic
+                    for c in reader.connections
+                    if classify_msg(c.topic, c.msgtype) == "image" and (not allow or c.topic in allow)
+                ]
+            )
+            for item in topics_seen:
+                if item["topic"] in folders:
+                    item["camera_folder"] = folders[item["topic"]]
             for connection, timestamp, raw in reader.messages():
                 kind = classify_msg(connection.topic, connection.msgtype)
                 if kind is None:
@@ -195,7 +254,7 @@ def extract_bags(bags: list[Path], dest_dir: Path) -> dict:
                         image = _image_from_msg(msg, connection.msgtype)
                     except Exception:
                         continue
-                    folder_name = camera_folder(connection.topic)
+                    folder_name = folders[connection.topic]
                     folder = cameras / folder_name
                     folder.mkdir(exist_ok=True)
                     name = f"{timestamp}.jpg"
@@ -209,7 +268,7 @@ def extract_bags(bags: list[Path], dest_dir: Path) -> dict:
                             "topic": connection.topic,
                             "msgtype": connection.msgtype,
                             "ts": ts,
-                            "modality": topic_modality(connection.topic, "image"),
+                            "modality": f"camera_{folder_name}",
                             "width": image.width,
                             "height": image.height,
                             "relpath": relpath,

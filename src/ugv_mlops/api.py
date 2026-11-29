@@ -1276,6 +1276,13 @@ def train(req: TrainReq) -> dict:
 
 @app.post("/gate")
 def gate(req: GateReq) -> dict:
+    from ugv_mlops.stages import assert_gate_target
+
+    # ジョブを積む前に弾く（未定義ゲート・smoke での production 昇格など）
+    try:
+        assert_gate_target(req.gate_name, req.target_status)
+    except ValueError as exc:
+        raise HTTPException(400, str(exc))
     JOBS_ENQUEUED.labels("gate").inc()
     return {"job_id": enqueue("gate", req.model_dump())}
 

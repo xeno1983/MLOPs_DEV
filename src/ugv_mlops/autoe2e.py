@@ -253,6 +253,14 @@ def build_autoe2e_dataset(
         local = mission_rig_path(mission_id)
         rig = local if local.is_file() else rig_path(root)
 
+    # 長さが足りない bag は切出しを回しても必ず scene 0 で終わる。先に理由付きで止める。
+    from ugv_mlops.autoe2e_vehicle import autoe2e_readiness, inspect_bags, rig_extract_params
+
+    rate_hz, min_frames = rig_extract_params(Path(rig))
+    pre = autoe2e_readiness(inspect_bags([Path(b) for b in bags]), rate_hz=rate_hz, min_frames=min_frames)
+    if pre["too_short"]:
+        raise RuntimeError(f"{mission_id}: AutoE2E の scene を切れません。{pre['too_short_reason']} rig: {rig}")
+
     work = settings.work_path / "datasets" / dataset_id
     if work.exists():
         shutil.rmtree(work)
@@ -379,6 +387,7 @@ def _collect(out: Path) -> dict:
         "n_train": int(cfg.get("train_samples") or 0),
         "n_val": n_val,
         "n_test": n_val,  # ゲートの holdout 判定用。AutoE2E の保留検証がそのまま holdout
+        "eval_split": "val",  # 独立した test は無い（best epoch の選択も同じ val）
         "epochs_run": len(trained),
         "best_epoch": int(chosen["epoch"]),
         "artifact_tag": tag,

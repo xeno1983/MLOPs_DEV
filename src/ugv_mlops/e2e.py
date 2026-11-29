@@ -140,6 +140,7 @@ def train_e2e(dataset_version_id: str, stage: str | None = None) -> dict:
             "n_train": int(len(x_train)),
             "n_val": int(len(x_val)),
             "n_test": int(len(x_test)),
+            "eval_split": "test" if len(x_test) else "val" if len(x_val) else "train",
             "accuracy": float(max(0.0, 1.0 - mae_steer)),
             "false_positive_rate": 0.0,
         }

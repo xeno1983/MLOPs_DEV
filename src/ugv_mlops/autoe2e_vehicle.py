@@ -146,6 +146,124 @@ def inspect_bags(bags: list[Path]) -> dict:
     }
 
 
+# Autoware 側 tools/rosbag2_autoe2e/extract.py の HISTORY_FRAMES(64) + FUTURE_FRAMES(64) + 1。
+# 切出しは max(rig の min_frames, この値) を 1 scene の下限にするので、rig を緩めても
+# これより短い bag は通らない。フレーム数は floor(区間長 × rate_hz) + 1（plan_scenes と同じ）。
+AUTOE2E_MIN_SCENE_FRAMES = 129
+AUTOE2E_DEFAULT_RATE_HZ = 10.0
+AUTOE2E_SLOTS = ("front", "front_left", "front_right", "rear", "rear_left", "rear_right")
+
+
+def autoe2e_readiness(
+    inspection: dict,
+    rate_hz: float = AUTOE2E_DEFAULT_RATE_HZ,
+    min_frames: int | None = None,
+) -> dict:
+    """inspect_bags の結果から、AutoE2E 切出しが成立し得るかを判定する（bag は読み直さない）。
+
+    rate_hz / min_frames は rig の extract 設定。ready=True は「長さ・カメラ・pose の前提を
+    満たす」までの判定で、停止や同期ずれで区間が切れて下限に届かない場合は切出し時に分かる。
+    """
+    rate_hz = float(rate_hz) if rate_hz and float(rate_hz) > 0 else AUTOE2E_DEFAULT_RATE_HZ
+    need_frames = max(int(min_frames or 0), AUTOE2E_MIN_SCENE_FRAMES)
+    duration_s = float(inspection.get("duration_s") or 0.0)
+    min_duration_s = round((need_frames - 1) / rate_hz, 2)
+    frames = int(duration_s * rate_hz + 1e-6) + 1 if duration_s > 0 else 0
+    summary = inspection.get("summary") or {}
+    topics = inspection.get("topics") or []
+    images = [t for t in topics if t.get("kind") == "image"]
+    slots = sorted({t["suggested_slot"] for t in images if t.get("suggested_slot") in AUTOE2E_SLOTS})
+    missing = [s for s in AUTOE2E_SLOTS if s not in slots]
+    # 切出しは Odometry のほか PoseStamped / TF も pose 源にできる（rig の pose.source）。
+    other_pose = any(
+        (t.get("kind") == "tf" and not str(t.get("topic", "")).endswith("tf_static"))
+        or str(t.get("msgtype", "")).endswith(("/PoseStamped", "/PoseWithCovarianceStamped"))
+        for t in topics
+    )
+    if summary.get("pose_ready"):
+        pose = "odom"
+    elif summary.get("needs_pose_synth"):
+        pose = "gnss_synth"
+    elif other_pose:
+        pose = "tf_or_pose_stamped"
+    else:
+        pose = "none"
+
+    too_short = frames < need_frames
+    reasons: list[str] = []
+    notes: list[str] = []
+    if not images:
+        reasons.append("カメラ画像トピックがありません")
+    if pose == "none":
+        reasons.append("自車位置がありません（Odometry / PoseStamped / TF か GNSS が必要）")
+    short_reason = None
+    if too_short:
+        short_reason = (
+            f"bag が短すぎます: {duration_s:.2f} 秒 < 必要 {min_duration_s:.2f} 秒"
+            f"（{rate_hz:g} Hz で連続 {need_frames} フレーム。"
+            + (
+                f"下限 {AUTOE2E_MIN_SCENE_FRAMES} は rig の min_frames を下げても変わりません）"
+                if need_frames == AUTOE2E_MIN_SCENE_FRAMES
+                else f"rig の min_frames={need_frames} は {AUTOE2E_MIN_SCENE_FRAMES} まで下げられます）"
+            )
+        )
+        reasons.append(short_reason)
+    if pose == "gnss_synth":
+        notes.append("Odometry が無いので GNSS から /autoe2e/odometry を合成します（autoe2e-prepare）")
+    if pose == "tf_or_pose_stamped":
+        notes.append("Odometry が無いので rig の pose.source を tf か pose_stamped にする必要があります")
+    if images and missing:
+        notes.append("bag に無いカメラ位置: " + ", ".join(missing) + "（rig の fill_missing_slots で埋めます）")
+    # 学習サンプル数 = フレーム数 − (履歴 64 + 未来 64)
+    max_samples = max(0, frames - (AUTOE2E_MIN_SCENE_FRAMES - 1)) if not too_short else 0
+    if not reasons:
+        notes.append(
+            f"途切れず走行していれば学習サンプルは最大 約 {max_samples} 件。"
+            "停止や同期ずれで区間が切れると減ります"
+        )
+    return {
+        "ready": not reasons,
+        "too_short": too_short,
+        "too_short_reason": short_reason,
+        "duration_s": round(duration_s, 2),
+        "min_duration_s": min_duration_s,
+        "rate_hz": rate_hz,
+        "min_frames": need_frames,
+        "frames": frames,
+        "max_samples": max_samples,
+        "cameras": len(images),
+        "slots": slots,
+        "missing_slots": missing,
+        "pose": pose,
+        "reasons": reasons,
+        "notes": notes,
+    }
+
+
+def mission_autoe2e_readiness(mission_id: str) -> dict | None:
+    """ミッションの bag 原本を見て autoe2e_readiness を返す。bag が無ければ None（展開済み画像のみ等）。"""
+    try:
+        bags = resolve_mission_bags(mission_id)
+    except FileNotFoundError:
+        return None
+    rate_hz, min_frames = rig_extract_params(mission_rig_path(mission_id))
+    return autoe2e_readiness(inspect_bags(bags), rate_hz=rate_hz, min_frames=min_frames)
+
+
+def rig_extract_params(rig: Path) -> tuple[float, int]:
+    """rig YAML の extract.rate_hz / min_frames。読めなければ (10 Hz, 129)。"""
+    try:
+        extract = (yaml.safe_load(Path(rig).read_text(encoding="utf-8")) or {}).get("extract") or {}
+        rate_hz = float(extract.get("rate_hz") or 0)
+        min_frames = int(extract.get("min_frames") or 0)
+    except Exception:
+        rate_hz, min_frames = 0.0, 0
+    return (
+        rate_hz if rate_hz > 0 else AUTOE2E_DEFAULT_RATE_HZ,
+        max(min_frames, AUTOE2E_MIN_SCENE_FRAMES),
+    )
+
+
 def _suggest_camera_slot(topic: str, msgtype: str) -> str | None:
     if "Image" not in msgtype:
         return None

@@ -424,16 +424,11 @@ def _iter_images(root: Path):
 
 
 def _modality_from_path(rel: str) -> str:
-    lower = rel.lower()
-    if "lidar" in lower:
+    from ugv_mlops.rosbag import camera_modality_from_relpath
+
+    if "lidar" in rel.lower():
         return "lidar"
-    if "rear" in lower:
-        return "camera_rear"
-    if "left" in lower:
-        return "camera_left"
-    if "right" in lower:
-        return "camera_right"
-    return "camera_front"
+    return camera_modality_from_relpath(rel)
 
 
 def _image_content_type(path: Path) -> str:

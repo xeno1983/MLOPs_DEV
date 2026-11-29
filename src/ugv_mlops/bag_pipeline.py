@@ -11,7 +11,7 @@ import json
 import shutil
 from pathlib import Path
 
-from ugv_mlops.rosbag import discover_bags, extract_bags, list_topics
+from ugv_mlops.rosbag import camera_modality_from_relpath, discover_bags, extract_bags, list_topics
 from ugv_mlops.settings import settings
 
 
@@ -385,14 +385,7 @@ def _count_lidar(parsed: Path) -> int:
 
 
 def _modality_from_rel(rel: str) -> str:
-    lower = rel.lower()
-    if "rear" in lower:
-        return "camera_rear"
-    if "left" in lower:
-        return "camera_left"
-    if "right" in lower:
-        return "camera_right"
-    return "camera_front"
+    return camera_modality_from_relpath(rel)
 
 
 def _rel_to(root: Path, path: Path) -> str:

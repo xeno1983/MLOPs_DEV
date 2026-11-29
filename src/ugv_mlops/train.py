@@ -84,6 +84,10 @@ def train_obstacle_classifier(dataset_version_id: str, stage: str | None = None)
             "train split にクラスが1種類しかありません。"
             "ラベルを2クラス以上にするか、層化分割後の版を使ってください。"
         )
+    # 件数は代用前の実数で記録する。代用後の件数を n_test に入れると、
+    # ゲートの require_holdout が「holdout あり」と誤認する。
+    n_val_real, n_test_real = int(len(y_val)), int(len(y_test))
+    eval_split = "test" if n_test_real else "val" if n_val_real else "train"
     # 少数データで val/test が空なら train で自己評価（smoke 想定）
     if len(y_val) == 0:
         x_val, y_val = x_train, y_train
@@ -110,8 +114,9 @@ def train_obstacle_classifier(dataset_version_id: str, stage: str | None = None)
             "accuracy": test_acc,
             "false_positive_rate": fpr,
             "n_train": int(len(y_train)),
-            "n_val": int(len(y_val)),
-            "n_test": int(len(y_test)),
+            "n_val": n_val_real,
+            "n_test": n_test_real,
+            "eval_split": eval_split,  # accuracy / false_positive_rate を測った split
         }
         mlflow.log_params(
             {

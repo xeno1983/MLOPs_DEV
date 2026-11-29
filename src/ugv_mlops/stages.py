@@ -47,6 +47,24 @@ def gate_thresholds(gate_name: str, policy: dict[str, Any] | None = None) -> dic
     return dict(policy.get("gates", {}).get(gate_name, {}))
 
 
+def assert_gate_target(gate_name: str, target_status: str, policy: dict[str, Any] | None = None) -> None:
+    """ゲート名と昇格先 status の組をポリシーで検査する（fail-closed）。
+
+    未定義のゲート名は閾値が空になり何でも通ってしまうので拒否する。
+    昇格先は gates.<name>.allowed_target_status に載っているものだけ。
+    """
+    policy = policy or load_policy()
+    gates = policy.get("gates") or {}
+    if gate_name not in gates:
+        raise ValueError(f"gate_name {gate_name!r} は未定義です。使えるゲート: {sorted(gates)}")
+    allowed = list((gates[gate_name] or {}).get("allowed_target_status") or [])
+    if target_status not in allowed:
+        raise ValueError(
+            f"ゲート {gate_name!r} では status {target_status!r} に昇格できません。"
+            f" 許可されている昇格先: {allowed}"
+        )
+
+
 def assert_artifact_allowed(stage: str, kind: str, size_bytes: int) -> None:
     allowed = allowed_artifacts(stage)
     if kind not in allowed:

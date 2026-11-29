@@ -10,7 +10,7 @@ from sqlalchemy import text
 
 from ugv_mlops.db import audit, connect
 from ugv_mlops.settings import settings
-from ugv_mlops.stages import assert_artifact_allowed, gate_thresholds
+from ugv_mlops.stages import assert_artifact_allowed, assert_gate_target, gate_thresholds
 
 
 def ensure_signing_keys() -> None:
@@ -99,6 +99,8 @@ def evaluate_and_promote(
     mission_mode: str = "training",
     decided_by: str = "operator",
 ) -> dict:
+    # 未定義ゲート・許可されない昇格先（例: smoke で production）は DB に触る前に拒否する。
+    assert_gate_target(gate_name, target_status)
     with connect() as conn:
         run = conn.execute(
             text("SELECT * FROM training_run WHERE run_id = :id"),
@@ -167,7 +169,10 @@ def evaluate_and_promote(
         if allowed_modes and mission_mode not in allowed_modes:
             reasons.append(f"mission_mode {mission_mode} not in {allowed_modes}")
         if thresholds.get("require_holdout") and int(metrics.get("n_test", 0)) == 0:
-            reasons.append("holdout split is empty")
+            used = metrics.get("eval_split")
+            reasons.append(
+                "holdout split is empty" + (f" (metrics were measured on the {used} split)" if used else "")
+            )
 
         payload = json.dumps(
             {"run_id": run_id, "metrics": metrics, "stage": stage, "artifact_uri": run["artifact_uri"]},
