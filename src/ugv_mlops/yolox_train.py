@@ -18,8 +18,10 @@ from ugv_mlops.yolox_sample import download_weights
 
 def train_yolox(dataset_version_id: str, stage: str | None = None) -> dict:
     """Fine-tune YOLOX-Nano on a COCO-format dataset zip and log mAP@0.5."""
+    from ugv_mlops.stages import assert_learning_stage
+
     torch = _torch()
-    stage = stage or settings.default_learning_stage
+    stage = assert_learning_stage(stage)
     work = settings.work_path / "train" / dataset_version_id
     if work.exists():
         shutil.rmtree(work)
@@ -40,6 +42,10 @@ def train_yolox(dataset_version_id: str, stage: str | None = None) -> dict:
     coco = json.loads(coco_path.read_text(encoding="utf-8"))
     records = _index_coco(work / "data", coco)
     train_recs = [r for r in records if r["split"] == "train"][: max(int(settings.yolox_max_train_images), 8)]
+    # 件数は代用前の実数で記録する（代用後を n_test に入れるとゲートが holdout ありと誤認する）。
+    n_val_real = sum(1 for r in records if r["split"] == "val")
+    n_test_real = sum(1 for r in records if r["split"] == "test")
+    eval_split = "test" if n_test_real else "val" if n_val_real else "train"
     val_recs = [r for r in records if r["split"] == "val"] or train_recs[:4]
     test_recs = [r for r in records if r["split"] == "test"] or val_recs
     if len(train_recs) < 4:
@@ -76,8 +82,9 @@ def train_yolox(dataset_version_id: str, stage: str | None = None) -> dict:
         "map50_test": float(map_test),
         "train_loss": float(train_loss),
         "n_train": int(len(train_recs)),
-        "n_val": int(len(val_recs)),
-        "n_test": int(len(test_recs)),
+        "n_val": n_val_real,
+        "n_test": n_test_real,
+        "eval_split": eval_split,  # map50_test を測った split
         "imgsz": imgsz,
         "steps": int(settings.yolox_train_steps),
         "device": str(device),
