@@ -1548,6 +1548,30 @@
         hint.textContent = line;
         if (job.status === "completed" || job.status === "failed") {
           rememberResult(job.result_json);
+          const res = job.result_json && (typeof job.result_json === "string"
+            ? (() => { try { return JSON.parse(job.result_json); } catch { return null; } })()
+            : job.result_json);
+          if (res && Array.isArray(res.warnings) && res.warnings.length) {
+            hint.textContent = line + " / 注意: " + res.warnings.join("; ");
+          }
+          if (res && res.autoe2e) {
+            const ae = res.autoe2e;
+            const paths = res.paths || {};
+            hint.textContent = line
+              + " / AutoE2E=" + (ae.ready ? "ready" : "不可")
+              + (paths.autoe2e ? "" : "")
+              + (res.next ? " / 次: " + res.next : "");
+            const qaBox = document.getElementById("act-qa-result");
+            if (qaBox) {
+              const reasons = (ae.reasons || []).join("; ") || "—";
+              qaBox.textContent =
+                "経路: 知覚=" + !!paths.perception
+                + " / E2E=" + !!paths.e2e
+                + " / AutoE2E=" + !!paths.autoe2e
+                + "\nAutoE2E: " + (ae.ready ? "ready" : "不可 — " + reasons)
+                + (res.warnings && res.warnings.length ? "\n警告: " + res.warnings.join("; ") : "");
+            }
+          }
           return job;
         }
       }
@@ -1636,9 +1660,9 @@
       if (s.id === "sim_generate") {
         form =
           '<div class="form-grid">' +
-          "<p><b>推奨:</b> ホストで <code>.\\scripts\\start-carla-offroad.ps1</code>（WASD / B=rosbag2、ROS 不要）。" +
-          "初回は <code>setup-carla-offroad.ps1</code>。Mine_01 未導入時は Town07。</p>" +
-          "<p class=\"muted\">代替: 下の CARLA / mining_sim 起動 + ROS2 bag record（host agent 要）。詳細 docs/carla.md</p>" +
+          "<p><b>推奨:</b> Town01 は <code>.\\scripts\\start-carla.ps1 -Map Town01</code> ＋ <code>_record_town01_drive.py</code>（6 カメラ・姿勢検証あり）。" +
+          "手動走行は <code>start-carla-offroad.ps1</code>（WASD / B=rosbag2）。</p>" +
+          "<p class=\"muted\">代替: 下の CARLA / mining_sim 起動 + ROS2 bag record（host agent 要）。Mine_01 は任意。詳細 docs/carla.md</p>" +
           '<p id="act-carla-status" class="muted">CARLA / Autoware 状態を読み込み中…</p>' +
           '<div class="row" style="gap:8px;flex-wrap:wrap">' +
           '<button type="button" id="act-carla-start">CARLA 起動</button>' +
@@ -1687,7 +1711,8 @@
           '<div class="form-grid">' +
           "<label>ミッション</label>" +
           '<select id="act-mission"><option value="">読み込み中…</option></select>' +
-          "<p class=\"muted\">データタブでカメラ・cmd_vel・LiDAR も確認できます。</p>" +
+          "<p class=\"muted\">データタブでカメラ・cmd_vel・LiDAR も確認できます。結果に AutoE2E 可否が出ます。</p>" +
+          '<pre id="act-qa-result" class="muted" style="white-space:pre-wrap;font-size:12px;min-height:2.5em"></pre>' +
           '<button type="button" id="act-go">取込内容を確認して合格</button>' +
           '<button type="button" class="secondary" id="act-open-data">データタブを開く</button>' +
           "</div>";
@@ -1741,7 +1766,11 @@
           "</select>" +
           '<p id="act-autoe2e-hint" class="muted">autoe2e: 工程5–6スキップ可。版切り・学習は launcher\\MLOPS_gpu_worker.bat。詳細 docs/autoe2e.md</p>' +
           "<label>ミッション（任意。autoe2e は必須。知覚でも絞り込み可）</label>" +
-          '<input id="act-dsmission" placeholder="M-..." />' +
+          '<select id="act-dsmission"><option value="">（任意 / 全ミッション）</option></select>' +
+          '<div id="act-rig-wrap" style="display:none">' +
+          "<label>AutoE2E rig（Town01 の 6 カメラは carla-town01）</label>" +
+          '<select id="act-rig"><option value="">既定の rig</option></select>' +
+          "</div>" +
           '<button type="button" id="act-go">データセットを生成</button>' +
           "</div>";
       } else if (s.id === "train") {
@@ -2061,6 +2090,30 @@
           list.length ? "選んでください" : "先にパッケージを作ってください"
         );
       }
+      const dsMissionSel = document.getElementById("act-dsmission");
+      if (dsMissionSel && dsMissionSel.tagName === "SELECT") {
+        const mlist = opts.missions || [];
+        const rows = ['<option value="">（任意 / 全ミッション）</option>'];
+        mlist.forEach((it) => {
+          const id = it.mission_id;
+          if (!id) return;
+          rows.push(
+            '<option value="' + esc(id) + '">' + esc(id + " / samples " + (it.samples || 0)) + "</option>"
+          );
+        });
+        dsMissionSel.innerHTML = rows.join("");
+        if (lastResult.mission_id) dsMissionSel.value = lastResult.mission_id;
+      }
+      const rigSel = document.getElementById("act-rig");
+      const rigWrap = document.getElementById("act-rig-wrap");
+      if (rigSel) {
+        const rigs = opts.autoe2e_rigs || [];
+        rigSel.innerHTML =
+          '<option value="">既定の rig</option>' +
+          rigs.map((r) => '<option value="' + esc(r.id) + '">' + esc(r.label || r.id) + "</option>").join("");
+        const town = rigs.find((r) => String(r.id).indexOf("carla-town01") >= 0);
+        if (town) rigSel.value = town.id;
+      }
       const taskSel = document.getElementById("act-task");
       if (taskSel) {
         if (opts.suggested_task) {
@@ -2073,18 +2126,22 @@
         }
         const hintAe = document.getElementById("act-autoe2e-hint");
         function syncAutoe2eHint() {
+          const isAe = taskSel.value === "autoe2e";
+          if (rigWrap) rigWrap.style.display = isAe ? "" : "none";
           if (!hintAe) return;
-          if (taskSel.value !== "autoe2e") {
+          if (!isAe) {
             hintAe.textContent = "知覚タスクはラベル必須。e2e は cmd_vel。autoe2e は Autoware 切出し＋GPU host worker。";
             return;
           }
           hintAe.textContent = "autoe2e 前提を確認中…";
           fetch("/api/autoe2e/status").then((r) => r.ok ? r.json() : null).then((st) => {
             if (!st) { hintAe.textContent = "autoe2e status 取得失敗"; return; }
-            const bad = (st.checks || []).filter((c) => !c.ok).map((c) => c.name);
+            const checks = st.checks || [];
+            const bad = checks.filter((c) => !c.ok);
+            const lines = checks.map((c) => (c.ok ? "✓ " : "✗ ") + c.name + ": " + (c.detail || "")).join(" | ");
             hintAe.textContent = st.ok
-              ? ("AutoE2E 前提 OK。mission 必須 → 生成後に MLOPS_gpu_worker.bat。rig=" + ((st.checks || []).find((c) => c.name === "rig") || {}).detail)
-              : ("未準備: " + (bad.join(", ") || "unknown") + "（docs/autoe2e.md）");
+              ? ("AutoE2E 前提 OK。mission 必須。 " + lines)
+              : ("未準備: " + bad.map((c) => c.name).join(", ") + " — " + lines + "（docs/autoe2e.md）");
           }).catch(() => { hintAe.textContent = "autoe2e status 取得失敗"; });
         }
         taskSel.onchange = () => {
@@ -2242,12 +2299,16 @@
             const task = document.getElementById("act-task").value;
             const dsMission = document.getElementById("act-dsmission").value.trim();
             if (task === "autoe2e" && !dsMission) throw new Error("autoe2e はミッション ID が必要です");
-            await runCatalog("/datasets/build", {
+            const rigEl = document.getElementById("act-rig");
+            const autoe2eRig = (task === "autoe2e" && rigEl && rigEl.value) ? rigEl.value.trim() : null;
+            const body = {
               dataset_id: datasetId,
               name: document.getElementById("act-name").value.trim() || datasetId,
               task: task,
               mission_id: dsMission || null,
-            }, "データセット生成", go, idle, task === "autoe2e" ? 1800 : 90, "dataset");
+            };
+            if (autoe2eRig) body.autoe2e_rig = autoe2eRig;
+            await runCatalog("/datasets/build", body, "データセット生成", go, idle, task === "autoe2e" ? 1800 : 90, "dataset");
             return;
           }
           if (s.id === "train") {

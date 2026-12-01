@@ -33,7 +33,7 @@ def probe() -> dict[str, dict[str, Any]]:
     """Reachability + whether Catalog actually exchanges data with each tool."""
     out = {
         "catalog": _ok("ジョブとメタデータの中枢。ポータル・ワーカーがここを叩く。", True),
-        "postgres": _probe_http_skip("カタログ／MLflow／Label Studio／LakeFS のDB。", True),
+        "postgres": _probe_postgres(),
         "seaweed": _probe_seaweed(),
         "mlflow": _probe_mlflow(),
         "labelstudio": _probe_labelstudio(),
@@ -157,6 +157,15 @@ def _fail(detail: str, wired: bool = False) -> dict:
 
 def _probe_http_skip(detail: str, wired: bool) -> dict:
     return _ok(detail, wired)
+
+
+def _probe_postgres() -> dict:
+    try:
+        with connect() as conn:
+            conn.execute(text("SELECT 1"))
+        return _ok("カタログ／MLflow／Label Studio／LakeFS のDB。", True)
+    except Exception as exc:  # noqa: BLE001
+        return _fail(f"postgres: {exc}", True)
 
 
 def _probe_url(url: str, detail: str, wired: bool) -> dict:

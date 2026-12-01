@@ -55,12 +55,14 @@ def build_dataset(
 
         return build_detection_dataset(dataset_id, name, train_ratio, val_ratio)
 
+    labelstudio_pull: dict | None = None
     try:
         from ugv_mlops.integrations import pull_labelstudio_annotations
 
-        pull_labelstudio_annotations()
-    except Exception:
-        pass
+        labelstudio_pull = pull_labelstudio_annotations()
+        labelstudio_pull["ok"] = True
+    except Exception as exc:  # noqa: BLE001
+        labelstudio_pull = {"ok": False, "error": str(exc)}
 
     work = settings.work_path / "datasets" / dataset_id
     if work.exists():
@@ -186,7 +188,12 @@ def build_dataset(
         "object_uri": uri,
         "sha256": digest,
         "stats": stats,
+        "labelstudio": labelstudio_pull,
     }
+    if labelstudio_pull and not labelstudio_pull.get("ok", True):
+        result.setdefault("warnings", []).append(
+            "Label Studio からの取込に失敗: " + str(labelstudio_pull.get("error") or "")
+        )
     from ugv_mlops.integrations import attach_dataset_remotes
 
     result.update(attach_dataset_remotes(version_id, uri))

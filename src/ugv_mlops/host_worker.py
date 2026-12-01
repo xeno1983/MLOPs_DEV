@@ -1,7 +1,7 @@
 """GPU ホストワーカー: compose の外（Windows ホスト）で動き、runner=host のジョブだけを拾う。
 
 AutoE2E の切出し・微調整は CUDA とホスト上の Autoware_e2e / auto_e2e が要るので、
-CPU 専用の docker worker では回せない。Catalog / Postgres / Garage / MLflow は
+CPU 専用の docker worker では回せない。Catalog / Postgres / SeaweedFS / MLflow は
 compose が公開しているポート（localhost）越しに使う。起動は launcher/MLOPS_gpu_worker.bat。
 """
 from __future__ import annotations

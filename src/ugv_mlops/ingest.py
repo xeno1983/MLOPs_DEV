@@ -44,6 +44,9 @@ def ingest_path(path: Path, source_type: str = "dropzone") -> dict:
     imported = import_mission(path, mission_id)
     mission_id = imported["mission_id"]
     parsed = parse_mission(mission_id)
+    if not parsed.get("ok", True):
+        err = (parsed.get("summary") or {}).get("bag_error") or "bag parse failed"
+        raise RuntimeError(f"bag の展開に失敗しました（mission={mission_id}）: {err}")
     parsed_dir = Path(parsed["parsed_dir"])
     raw_dir = Path(imported["raw_dir"])
     extracted_frames: list[dict] = list(parsed.get("frames") or [])

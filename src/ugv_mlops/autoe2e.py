@@ -1,6 +1,6 @@
 """AutoE2E（Autoware auto_e2e / Reactive）のオフロード微調整を Catalog のパイプラインに載せる。
 
-    ROS2 bag ──build_dataset(task=autoe2e)──► scene zip (Garage datasets, format autoe2e-scenes-v1)
+    ROS2 bag ──build_dataset(task=autoe2e)──► scene zip (SeaweedFS datasets, format autoe2e-scenes-v1)
                                                    │
                                       train ◄──────┘  (GPU ホストワーカー)
                                          │
@@ -94,6 +94,45 @@ def rig_path(root: Path) -> Path:
     )
 
 
+def _host_worker_alive(max_age_sec: float = 20.0) -> tuple[bool, str]:
+    """heartbeat ファイル、または runner=host の running ジョブで生存判定。"""
+    from sqlalchemy import text
+
+    from ugv_mlops.db import connect
+
+    hb = settings.work_path / "host_worker.heartbeat"
+    age: float | None = None
+    if hb.is_file():
+        try:
+            age = time.time() - hb.stat().st_mtime
+        except OSError:
+            age = None
+    running = False
+    try:
+        with connect() as conn:
+            running = bool(
+                conn.execute(
+                    text(
+                        """
+                        SELECT 1 FROM job
+                        WHERE status = 'running'
+                          AND coalesce(payload_json->>'_runner', '') = 'host'
+                        LIMIT 1
+                        """
+                    )
+                ).first()
+            )
+    except Exception:  # noqa: BLE001 — DB 不通でも heartbeat で判定する
+        running = False
+    if running:
+        return True, "host ジョブ実行中（runner=host）"
+    if age is not None and age <= max_age_sec:
+        return True, f"heartbeat OK（{age:.0f}s 前）"
+    if age is not None:
+        return False, f"heartbeat が古い（{age:.0f}s 前）。launcher/MLOPS_gpu_worker.bat を起動"
+    return False, "heartbeat なし。launcher/MLOPS_gpu_worker.bat を起動"
+
+
 def readiness() -> dict:
     """ホスト側の AutoE2E 前提（ポータル／CLI 用）。"""
     checks: list[dict] = []
@@ -128,13 +167,14 @@ def readiness() -> dict:
         add("extract_cli", extract.is_file(), str(extract))
         add("trainer", train.is_file(), str(train))
 
+    hw_ok, hw_detail = _host_worker_alive()
     add(
         "host_worker",
-        True,
-        "build_dataset/train(autoe2e) は runner=host。launcher/MLOPS_gpu_worker.bat を起動",
-        "",
+        hw_ok,
+        hw_detail,
+        "" if hw_ok else "launcher/MLOPS_gpu_worker.bat を起動（heartbeat または host ジョブ実行中で判定）",
     )
-    ok = all(c["ok"] for c in checks if c["name"] != "host_worker")
+    ok = all(c["ok"] for c in checks)
     return {
         "ok": ok,
         "task": TASK,
@@ -143,8 +183,8 @@ def readiness() -> dict:
         "next": [
             "自前 bag: python -m ugv_mlops.cli autoe2e-inspect --mission-id <id>",
             "  → autoe2e-prepare（GNSS のみなら odom 合成 + rig 下書き）",
-            "CARLA: mining_sim + odom bridge + carla-autoe2e-record.sh",
-            "ポータル工程1 import → 工程3 ingest → 工程7 task=autoe2e（mission 必須）",
+            "CARLA Town01: scripts/start-carla.ps1 + _record_town01_drive.py",
+            "ポータル工程1 import → 工程3 ingest → 工程7 task=autoe2e（mission 必須・rig 指定）",
             "launcher/MLOPS_gpu_worker.bat で版切り・学習ジョブを消化",
             "工程9 gate → 工程11 package",
         ],
@@ -220,7 +260,7 @@ def build_autoe2e_dataset(
     rig_override: str | Path | None = None,
     prepare_pose: bool = True,
 ) -> dict:
-    """bag → AutoE2E scene → zip → Garage datasets → dataset_version。"""
+    """bag → AutoE2E scene → zip → SeaweedFS datasets → dataset_version。"""
     from sqlalchemy import text
 
     from ugv_mlops import storage
@@ -503,16 +543,18 @@ def train_autoe2e(dataset_version_id: str, stage: str | None = None, params: dic
                              **({"train_trajectory": e["train"]["trajectory"]} if e.get("train") else {})},
                             step=int(e["epoch"]),
                         )
-                for small in ("train_config.json", "history.json"):  # 335MB の checkpoint は MLflow に載せない（Garage models）
+                for small in ("train_config.json", "history.json"):  # 335MB の checkpoint は MLflow に載せない（SeaweedFS models）
                     if (out / small).is_file():
                         mlflow.log_artifact(str(out / small))
                 if (work / "train.log").is_file():
                     mlflow.log_artifact(str(work / "train.log"))
             except Exception as exc:
                 _log(f"MLflow への記録に一部失敗: {exc}")
+                mlflow_ok = False
         digest = sha256_file(ckpt)
         metrics["checkpoint_sha256"] = digest
         metrics["train_seconds"] = round(time.time() - t0, 1)
+        metrics["mlflow_ok"] = mlflow_ok
         uri = storage.put_file("models", f"{run_id}/checkpoint.pt", ckpt)
         storage.put_file("models", f"{run_id}/train_config.json", out / "train_config.json", "application/json")
         with connect() as conn:
@@ -548,4 +590,6 @@ def train_autoe2e(dataset_version_id: str, stage: str | None = None, params: dic
         "artifact_kind": ARTIFACT_KIND,
         "task": TASK,
         "local_model_path": str(ckpt),
+        "mlflow_ok": mlflow_ok,
+        "warnings": ([] if mlflow_ok else ["MLflow に接続できなかったため指標は Catalog のみ"]),
     }

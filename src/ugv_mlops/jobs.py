@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import time
+from datetime import datetime, timezone
 from pathlib import Path
 
 from sqlalchemy import text
@@ -111,6 +112,56 @@ def run_once(runner: str | None = None) -> dict | None:
             )
             audit(conn, "job.failed", "job", str(job_id), {"error": str(exc)})
         raise
+
+
+def touch_host_heartbeat() -> None:
+    """ホスト GPU ワーカーが生きている合図（readiness が参照）。"""
+    path = settings.work_path / "host_worker.heartbeat"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(datetime.now(timezone.utc).isoformat(), encoding="utf-8")
+
+
+def _carla_host_job(action: str, payload: dict, *, fallback) -> dict:
+    """request.json（agent）と host job の二重起動を避ける。ok:false は失敗にする。"""
+    from ugv_mlops.carla_launch import process_host_request, read_host_request
+
+    req = read_host_request()
+    if req:
+        st = str(req.get("status") or "").lower()
+        if st == "done":
+            return {
+                "ok": True,
+                "action": req.get("action") or action,
+                "result": req.get("result"),
+                "via": "host_request",
+            }
+        if st == "failed":
+            err = (req.get("result") or {}).get("error") or req.get("error") or "carla host request failed"
+            raise RuntimeError(str(err))
+        if st == "running":
+            # agent が処理中。こちらから launch/stop を重ねない
+            deadline = time.time() + float(payload.get("wait_ready_sec") or 90)
+            while time.time() < deadline:
+                time.sleep(2)
+                cur = read_host_request() or {}
+                cur_st = str(cur.get("status") or "").lower()
+                if cur_st == "done":
+                    return {
+                        "ok": True,
+                        "action": cur.get("action") or action,
+                        "result": cur.get("result"),
+                        "via": "host_request",
+                    }
+                if cur_st == "failed":
+                    err = (cur.get("result") or {}).get("error") or cur.get("error") or "carla host request failed"
+                    raise RuntimeError(str(err))
+            raise RuntimeError("carla host request が running のままタイムアウトしました")
+    processed = process_host_request()
+    if processed is not None:
+        if processed.get("ok") is False:
+            raise RuntimeError(processed.get("error") or f"carla {action} failed")
+        return processed
+    return fallback()
 
 
 def _dispatch(kind: str, payload: dict) -> dict:
@@ -234,24 +285,25 @@ def _dispatch(kind: str, payload: dict) -> dict:
             note=payload.get("note") or "",
         )
     if kind == "carla_launch":
-        from ugv_mlops.carla_launch import launch, process_host_request
+        from ugv_mlops.carla_launch import launch
 
-        # request.json があればそれを優先（ポータル経由と二重実行を避ける）
-        processed = process_host_request()
-        if processed is not None:
-            return processed
-        return launch(
-            payload.get("components") or ["server"],
-            dry_run=bool(payload.get("dry_run")),
-            wait_ready_sec=float(payload.get("wait_ready_sec") or 0),
+        return _carla_host_job(
+            "launch",
+            payload,
+            fallback=lambda: launch(
+                payload.get("components") or ["server"],
+                dry_run=bool(payload.get("dry_run")),
+                wait_ready_sec=float(payload.get("wait_ready_sec") or 0),
+            ),
         )
     if kind == "carla_stop":
-        from ugv_mlops.carla_launch import process_host_request, stop
+        from ugv_mlops.carla_launch import stop
 
-        processed = process_host_request()
-        if processed is not None:
-            return processed
-        return stop(payload.get("components"))
+        return _carla_host_job(
+            "stop",
+            payload,
+            fallback=lambda: stop(payload.get("components")),
+        )
     if kind == "lighten":
         from ugv_mlops.lighten import export_model
 
@@ -274,6 +326,8 @@ def loop(runner: str | None = None, keep_going: bool = False) -> None:
         ensure_signing_keys()
     ensure_schema()
     while True:
+        if runner == "host":
+            touch_host_heartbeat()
         try:
             ran = run_once(runner)
         except Exception as exc:

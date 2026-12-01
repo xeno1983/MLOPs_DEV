@@ -1,4 +1,4 @@
-"""パッケージのチャンク配送（工程11）。Garage の zip を車両 inbox へ実書き込みする。"""
+"""パッケージのチャンク配送（工程11）。SeaweedFS の zip を車両 inbox へ実書き込みする。"""
 from __future__ import annotations
 
 import hashlib
@@ -26,7 +26,7 @@ def _vehicle_inbox(vehicle_id: str) -> Path:
 
 
 def enqueue_sync(package_id: str, vehicle_id: str) -> dict:
-    """Fetch package bytes from Garage into local staging, then open a sync transaction."""
+    """Fetch package bytes from SeaweedFS into local staging, then open a sync transaction."""
     tx_id = f"tx_{package_id}_{vehicle_id}_{datetime.now(timezone.utc).strftime('%H%M%S')}"
     with connect() as conn:
         pkg = conn.execute(

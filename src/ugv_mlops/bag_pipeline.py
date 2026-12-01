@@ -157,8 +157,10 @@ def parse_mission(mission_id: str) -> dict:
         item["path"] = str(item["path"])
     for item in lidar_files:
         item["path"] = str(item["path"])
+    # bag があったのに展開失敗したら ok=False（ingest 側で失敗にする）
+    ok = "bag_error" not in summary
     return {
-        "ok": True,
+        "ok": ok,
         "mission_id": mission_id,
         "raw_dir": str(src),
         "parsed_dir": str(dest),

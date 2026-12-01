@@ -1014,6 +1014,20 @@ def flow_options() -> dict:
     from ugv_mlops.annotate_io import ANNOTATE_TOOLS
     from ugv_mlops.stages import allowed_artifacts, load_policy
 
+    # ポータル工程7用: configs/autoe2e と環境の既定 rig
+    repo_root = Path(__file__).resolve().parents[2]
+    autoe2e_rigs: list[dict] = []
+    for p in sorted((repo_root / "configs" / "autoe2e").glob("*.yaml")):
+        rel = str(p.relative_to(repo_root)).replace("\\", "/")
+        label = p.name + ("（例）" if "example" in p.name else "")
+        entry = {"id": rel, "label": label}
+        if "carla-town01" in p.name:
+            autoe2e_rigs.insert(0, entry)
+        else:
+            autoe2e_rigs.append(entry)
+    if settings.autoe2e_rig:
+        autoe2e_rigs.insert(0, {"id": settings.autoe2e_rig, "label": "AUTOE2E_RIG（.env）"})
+
     n_class = int(label_types.get("class") or 0)
     n_bbox = int(label_types.get("bbox") or 0)
     if n_bbox > n_class:
@@ -1047,6 +1061,7 @@ def flow_options() -> dict:
             "annotate_tools": [
                 {"id": tid, **spec} for tid, spec in ANNOTATE_TOOLS.items()
             ],
+            "autoe2e_rigs": autoe2e_rigs,
         }
     )
 

@@ -359,7 +359,7 @@ LiDAR 点の semantic:
 
 カメラと点群の確認:
   Xtreme1 http://127.0.0.1:8190
-  （Autoware_e2e/Xtreme1 の compose。Garage :9000 とは別。Xtreme1 MinIO は :8193）
+  （Autoware_e2e/Xtreme1 の compose。本スタック SeaweedFS :9000 とは別。Xtreme1 MinIO は :8193）
   画像は inbox/、点群は lidar/*.pcd
   Freespace マスクには使わない（箱検出）
 """
