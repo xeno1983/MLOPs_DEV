@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import time
 from contextlib import asynccontextmanager
 from datetime import datetime, timezone
 from pathlib import Path
@@ -862,6 +863,64 @@ def get_job(job_id: str) -> dict:
     if not row:
         raise HTTPException(404, "job not found")
     return jsonable_encoder(dict(row))
+
+
+@app.get("/jobs/{job_id}/progress")
+def job_progress(job_id: str) -> dict:
+    """長時間ジョブ（主に AutoE2E 学習）の途中経過。ポータルのポーリング用。"""
+    with connect() as conn:
+        row = conn.execute(text("SELECT * FROM job WHERE job_id = :id"), {"id": job_id}).mappings().first()
+    if not row:
+        raise HTTPException(404, "job not found")
+    payload = row.get("payload_json") or {}
+    if isinstance(payload, str):
+        import json as _json
+
+        try:
+            payload = _json.loads(payload)
+        except Exception:  # noqa: BLE001
+            payload = {}
+    kind = str(row.get("kind") or "")
+    status = str(row.get("status") or "")
+    out: dict = {
+        "job_id": str(row["job_id"]),
+        "kind": kind,
+        "status": status,
+        "runner": (payload or {}).get("_runner"),
+        "error": row.get("error"),
+        "started_at": row.get("started_at"),
+        "created_at": row.get("created_at"),
+        "finished_at": row.get("finished_at"),
+    }
+    if row.get("started_at") is not None and status == "running":
+        try:
+            started = row["started_at"]
+            if hasattr(started, "timestamp"):
+                out["elapsed_sec"] = round(time.time() - started.timestamp(), 1)
+        except Exception:  # noqa: BLE001
+            pass
+    if kind == "train" and payload.get("dataset_version_id"):
+        from ugv_mlops.autoe2e import read_train_progress
+
+        prog = read_train_progress(str(payload["dataset_version_id"]))
+        if prog:
+            out["train"] = prog
+            # 表示用の一行
+            bits = []
+            if prog.get("epochs_target"):
+                bits.append(f"epoch {prog.get('epochs_done') or 0}/{prog.get('epochs_target')}")
+            if prog.get("latest_ade") is not None:
+                bits.append(f"ADE {float(prog['latest_ade']):.3f}")
+            if prog.get("elapsed_sec") is not None:
+                bits.append(f"{float(prog['elapsed_sec']) / 60:.1f} min")
+            out["summary"] = " · ".join(bits) if bits else "学習準備中…"
+        else:
+            out["summary"] = "学習ディレクトリ未作成（起動直後の可能性）"
+    elif kind == "build_dataset" and payload.get("task") in {"autoe2e", "auto_e2e", "autoe2e_finetune"}:
+        out["summary"] = "AutoE2E scene 切出し中…" if status == "running" else status
+    else:
+        out["summary"] = status
+    return jsonable_encoder(out)
 
 
 @app.get("/samples/{sample_id}/file")

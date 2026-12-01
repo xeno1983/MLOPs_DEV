@@ -215,6 +215,56 @@ def readiness() -> dict:
     }
 
 
+def _write_train_progress(work: Path, payload: dict) -> None:
+    path = work / "progress.json"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(payload, ensure_ascii=False, indent=2, default=str), encoding="utf-8")
+
+
+def read_train_progress(dataset_version_id: str) -> dict | None:
+    """ポータル用: 実行中 AutoE2E 学習の epoch / ADE を work ディレクトリから読む。"""
+    work = settings.work_path / "train" / dataset_version_id
+    if not work.is_dir():
+        return None
+    base: dict = {"dataset_version_id": dataset_version_id, "work_dir": str(work)}
+    prog_path = work / "progress.json"
+    if prog_path.is_file():
+        try:
+            base.update(json.loads(prog_path.read_text(encoding="utf-8")))
+        except (OSError, json.JSONDecodeError):
+            pass
+    hist_path = work / "out" / "history.json"
+    history: list = []
+    if hist_path.is_file():
+        try:
+            history = json.loads(hist_path.read_text(encoding="utf-8")) or []
+        except (OSError, json.JSONDecodeError):
+            history = []
+    trained = [e for e in history if isinstance(e, dict) and int(e.get("epoch") or 0) > 0]
+    latest = trained[-1] if trained else None
+    val = (latest or {}).get("val") or {}
+    base.update(
+        {
+            "epochs_done": len(trained),
+            "latest_epoch": int(latest["epoch"]) if latest else 0,
+            "latest_ade": val.get("ade_6p4s_m"),
+            "latest_fde": val.get("fde_6p4s_m"),
+            "history_n": len(history),
+        }
+    )
+    log_path = work / "train.log"
+    if log_path.is_file():
+        try:
+            lines = log_path.read_text(encoding="utf-8", errors="replace").splitlines()
+            base["log_tail"] = lines[-8:]
+            base["log_bytes"] = log_path.stat().st_size
+        except OSError:
+            pass
+    if "started_at" in base and isinstance(base["started_at"], (int, float)):
+        base["elapsed_sec"] = round(time.time() - float(base["started_at"]), 1)
+    return base
+
+
 def _run(cmd: list[str], cwd: Path, log_file: Path | None = None) -> int:
     """子プロセスの出力を流しつつ（任意で）ファイルにも残す。"""
     _log("$ " + " ".join(cmd))
@@ -520,6 +570,7 @@ def train_autoe2e(dataset_version_id: str, stage: str | None = None, params: dic
     accum = int(params.get("accum_steps") or settings.autoe2e_accum_steps)
     extra = shlex.split(str(params.get("extra") or settings.autoe2e_extra_args), posix=(os.name != "nt"))
     out = work / "out"
+    out.mkdir(parents=True, exist_ok=True)
     cmd = [
         str(py), str(root / TRAINER_REL),
         "--scenes", *[str(s) for s in scenes],
@@ -540,6 +591,20 @@ def train_autoe2e(dataset_version_id: str, stage: str | None = None, params: dic
         _log(f"MLflow に接続できません（run は Catalog にだけ記録します）: {exc}")
 
     t0 = time.time()
+    _write_train_progress(
+        work,
+        {
+            "phase": "train",
+            "task": TASK,
+            "dataset_version_id": dataset_version_id,
+            "stage": stage,
+            "run_id": run_id,
+            "epochs_target": epochs,
+            "n_scenes": len(scenes),
+            "started_at": time.time(),
+            "status": "running",
+        },
+    )
     try:
         code = _run(cmd, root, work / "train.log")
         if code != 0:

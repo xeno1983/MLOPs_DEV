@@ -1739,10 +1739,23 @@
       const maxTries = tries || 90;
       const jobEl = document.getElementById("job");
       const hint = document.getElementById("hint");
+      const longPoll = maxTries >= 600;
       for (let i = 0; i < maxTries; i++) {
         await new Promise((x) => setTimeout(x, 2000));
         const job = await fetch("/api/jobs/" + jobId).then((r) => r.json());
-        const line = label + ": " + job.status + " / " + jobId + (job.error ? " / " + job.error : "");
+        let line = label + ": " + job.status + " / " + jobId + (job.error ? " / " + job.error : "");
+        if (job.status === "running" || job.status === "queued") {
+          try {
+            const prog = await fetch("/api/jobs/" + jobId + "/progress").then((r) => r.ok ? r.json() : null);
+            if (prog && prog.summary) {
+              line = label + ": " + job.status + " · " + prog.summary + " / " + jobId;
+            } else if (longPoll) {
+              line = label + ": " + job.status + " · " + ((i + 1) * 2) + "s 経過 / " + jobId;
+            }
+          } catch (_) {
+            if (longPoll) line = label + ": " + job.status + " · " + ((i + 1) * 2) + "s 経過 / " + jobId;
+          }
+        }
         jobEl.textContent = line;
         hint.textContent = line;
         if (job.status === "completed" || job.status === "failed") {
