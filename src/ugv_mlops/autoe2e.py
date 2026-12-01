@@ -94,8 +94,8 @@ def rig_path(root: Path) -> Path:
     )
 
 
-def _host_worker_alive(max_age_sec: float = 20.0) -> tuple[bool, str]:
-    """heartbeat ファイル、または runner=host の running ジョブで生存判定。"""
+def host_runtime_status(max_age_sec: float = 20.0) -> dict:
+    """ポータル用: GPU host worker の心拍と host ジョブ件数。"""
     from sqlalchemy import text
 
     from ugv_mlops.db import connect
@@ -107,30 +107,54 @@ def _host_worker_alive(max_age_sec: float = 20.0) -> tuple[bool, str]:
             age = time.time() - hb.stat().st_mtime
         except OSError:
             age = None
-    running = False
+    queued = 0
+    running = 0
     try:
         with connect() as conn:
-            running = bool(
-                conn.execute(
-                    text(
-                        """
-                        SELECT 1 FROM job
+            row = conn.execute(
+                text(
+                    """
+                    SELECT
+                      count(*) FILTER (
+                        WHERE status = 'queued'
+                          AND coalesce(payload_json->>'_runner', '') = 'host'
+                      )::int AS queued,
+                      count(*) FILTER (
                         WHERE status = 'running'
                           AND coalesce(payload_json->>'_runner', '') = 'host'
-                        LIMIT 1
-                        """
-                    )
-                ).first()
-            )
+                      )::int AS running
+                    FROM job
+                    """
+                )
+            ).mappings().first()
+            if row:
+                queued = int(row["queued"] or 0)
+                running = int(row["running"] or 0)
     except Exception:  # noqa: BLE001 — DB 不通でも heartbeat で判定する
-        running = False
-    if running:
-        return True, "host ジョブ実行中（runner=host）"
-    if age is not None and age <= max_age_sec:
-        return True, f"heartbeat OK（{age:.0f}s 前）"
-    if age is not None:
-        return False, f"heartbeat が古い（{age:.0f}s 前）。launcher/MLOPS_gpu_worker.bat を起動"
-    return False, "heartbeat なし。launcher/MLOPS_gpu_worker.bat を起動"
+        pass
+    alive = running > 0 or (age is not None and age <= max_age_sec)
+    if running > 0:
+        detail = f"host ジョブ実行中（{running}）"
+    elif age is not None and age <= max_age_sec:
+        detail = f"heartbeat OK（{age:.0f}s 前）"
+    elif age is not None:
+        detail = f"heartbeat が古い（{age:.0f}s 前）。launcher/MLOPS_gpu_worker.bat を起動"
+    else:
+        detail = "heartbeat なし。launcher/MLOPS_gpu_worker.bat を起動"
+    return {
+        "alive": alive,
+        "detail": detail,
+        "heartbeat_age_sec": None if age is None else round(age, 1),
+        "queued_host_jobs": queued,
+        "running_host_jobs": running,
+        "fix": "" if alive else "launcher/MLOPS_gpu_worker.bat を起動",
+    }
+
+
+def _host_worker_alive(max_age_sec: float = 20.0) -> tuple[bool, str]:
+    """heartbeat ファイル、または runner=host の running ジョブで生存判定。"""
+    st = host_runtime_status(max_age_sec=max_age_sec)
+    return bool(st["alive"]), str(st["detail"])
 
 
 def readiness() -> dict:

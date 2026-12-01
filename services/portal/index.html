@@ -413,6 +413,50 @@
       padding: 2px 8px;
       background: #121a21;
     }
+    .host-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      border: 1px solid var(--line);
+      border-radius: 999px;
+      padding: 4px 10px;
+      font-size: 12px;
+      background: #121a21;
+      color: var(--muted);
+      white-space: nowrap;
+    }
+    .host-badge.on { border-color: #2f5a52; color: var(--ok); }
+    .host-badge.off { border-color: #5a2f2f; color: var(--bad); }
+    .host-badge.warn { border-color: #5a4a2f; color: var(--wait); }
+    .result-panel {
+      background: var(--panel);
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      padding: 12px 14px;
+      margin: 10px 0 0;
+      font-size: 13px;
+      line-height: 1.5;
+    }
+    .result-panel h4 { margin: 0 0 6px; font-size: 13px; color: var(--acc); }
+    .result-panel.bad { border-color: #5a2f2f; background: #241818; }
+    .result-panel.warn { border-color: #5a4a2f; background: #241f14; }
+    .result-panel .actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+    .result-panel pre {
+      margin: 8px 0 0;
+      white-space: pre-wrap;
+      word-break: break-word;
+      font-size: 12px;
+      color: var(--muted);
+      max-height: 160px;
+      overflow: auto;
+    }
+    .data-actions { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0 0; }
+    .skip-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin: 8px 0 0;
+    }
   </style>
 </head>
 <body>
@@ -421,10 +465,13 @@
       <h1>UGV MLOps</h1>
       <p class="sub">帰還データから学習・ゲート・車載同期まで。クラウドは使いません。</p>
     </div>
-    <div class="cost" id="cost">
-      <div>ソフトウェア利用料 <strong>0 円</strong></div>
-      <div>クラウド API 課金 <strong>0 円</strong></div>
-      <div style="color:var(--muted);margin-top:4px">かかるのは電気・ディスク・（実学習時の）GPU・作業工数だけです。</div>
+    <div style="display:flex;flex-direction:column;gap:8px;align-items:flex-end">
+      <div class="host-badge off" id="host-badge" title="AutoE2E / CARLA host ジョブ用">GPU host worker …</div>
+      <div class="cost" id="cost">
+        <div>ソフトウェア利用料 <strong>0 円</strong></div>
+        <div>クラウド API 課金 <strong>0 円</strong></div>
+        <div style="color:var(--muted);margin-top:4px">かかるのは電気・ディスク・（実学習時の）GPU・作業工数だけです。</div>
+      </div>
     </div>
   </header>
   <div class="wrap">
@@ -528,6 +575,7 @@
           <p class="muted" id="data-meta">左からミッションを選んでください。</p>
           <div class="chips" id="data-mods"></div>
           <div id="data-topics"></div>
+          <div class="data-actions" id="data-actions"></div>
         </section>
       </div>
       <section class="card" style="margin-top:12px">
@@ -551,6 +599,7 @@
       <div class="flow" id="flow"></div>
       <section class="detail" id="detail"></section>
       <p class="job" id="job"></p>
+      <div class="result-panel hidden" id="result-panel"></div>
       <h2 style="font-size:16px;margin:22px 0 8px;">ツール連動</h2>
       <p style="color:var(--muted);font-size:13px;margin:0 0 8px;">起動しているだけでなく、Catalog とデータをやり取りしているかを示します。</p>
       <div class="integ" id="integ"></div>
@@ -671,6 +720,7 @@
     };
     let selected = null;
     let lastResult = {};
+    let lastCatalogCall = null;
     let dataMissions = [];
     let selectedMission = null;
     let previewLoadedFor = null;
@@ -717,6 +767,11 @@
     }
     function metricLine(m) {
       if (!m || typeof m !== "object") return "—";
+      if (m.ade_6p4s_m != null || m.ade != null) {
+        const ade = Number(m.ade_6p4s_m != null ? m.ade_6p4s_m : m.ade);
+        const fde = m.fde_6p4s_m != null ? Number(m.fde_6p4s_m) : (m.fde != null ? Number(m.fde) : null);
+        return "ADE " + ade.toFixed(3) + (fde != null ? " / FDE " + fde.toFixed(3) : "");
+      }
       if (m.map50 != null) {
         return "mAP50 " + Number(m.map50).toFixed(3);
       }
@@ -728,6 +783,99 @@
         return m.false_positive_rate != null ? acc + " / FPR " + Number(m.false_positive_rate).toFixed(3) : acc;
       }
       return "—";
+    }
+    function paintHostBadge(host) {
+      const el = document.getElementById("host-badge");
+      if (!el) return;
+      const h = host || {};
+      const queued = Number(h.queued_host_jobs || 0);
+      const running = Number(h.running_host_jobs || 0);
+      el.className = "host-badge " + (h.alive ? (queued > 0 ? "warn" : "on") : "off");
+      el.title = h.detail || "";
+      el.textContent = h.alive
+        ? ("GPU host worker 稼働" + (running ? " · 実行 " + running : "") + (queued ? " · 待ち " + queued : ""))
+        : ("GPU host worker 停止" + (queued ? " · 待ち " + queued : ""));
+    }
+    function parseJobResult(raw) {
+      if (!raw) return null;
+      if (typeof raw === "object") return raw;
+      try { return JSON.parse(raw); } catch { return null; }
+    }
+    function showResultPanel(job, label) {
+      const box = document.getElementById("result-panel");
+      if (!box) return;
+      const res = parseJobResult(job && job.result_json);
+      const failed = job && (job.status === "failed" || job.status === "timeout");
+      const warnings = (res && res.warnings) || [];
+      const errors = (res && res.errors) || [];
+      const paths = (res && res.paths) || null;
+      const nextText = res && (res.next || res.hint);
+      const reasons = (res && (res.reasons || (res.autoe2e && res.autoe2e.reasons))) || [];
+      if (!failed && !warnings.length && !paths && !nextText && !(res && res.autoe2e) && !job) {
+        box.className = "result-panel hidden";
+        box.innerHTML = "";
+        return;
+      }
+      box.className = "result-panel" + (failed ? " bad" : (warnings.length ? " warn" : ""));
+      let body = "<h4>" + esc(label || "実行結果") + " · " + esc((job && job.status) || "—") + "</h4>";
+      if (failed && job && job.error) body += "<p>" + esc(job.error) + "</p>";
+      if (paths) {
+        body += "<p>経路: 知覚=" + (paths.perception ? "可" : "不可")
+          + " / E2E=" + (paths.e2e ? "可" : "不可")
+          + " / AutoE2E=" + (paths.autoe2e ? "可" : "不可") + "</p>";
+      }
+      if (res && res.autoe2e) {
+        body += "<p>AutoE2E: " + (res.autoe2e.ready ? "ready" : "不可")
+          + (reasons.length ? " — " + esc(reasons.join("; ")) : "") + "</p>";
+      }
+      if (warnings.length) body += "<p>注意: " + esc(warnings.join("; ")) + "</p>";
+      if (errors.length) body += "<p>エラー: " + esc(errors.join("; ")) + "</p>";
+      if (nextText) body += "<p>次: " + esc(typeof nextText === "string" ? nextText : JSON.stringify(nextText)) + "</p>";
+      if (res && res.mlflow_ok === false) body += "<p>MLflow 未接続（Catalog のみ記録）</p>";
+      body += '<div class="actions">';
+      if (failed && lastCatalogCall) {
+        body += '<button type="button" id="act-retry">同じ入力で再実行</button>';
+      }
+      if (paths && paths.autoe2e) {
+        body += '<button type="button" class="secondary" id="act-goto-dataset">工程7（AutoE2E）へ</button>';
+      } else if (paths && paths.e2e) {
+        body += '<button type="button" class="secondary" id="act-goto-dataset">工程7（E2E）へ</button>';
+      } else if (paths && paths.perception) {
+        body += '<button type="button" class="secondary" id="act-goto-annotate">工程5（ラベル）へ</button>';
+      }
+      if (res && res.mission_id) {
+        body += '<button type="button" class="secondary" id="act-goto-data">データタブで見る</button>';
+      }
+      body += "</div>";
+      if (failed && job && job.error) {
+        body += "<details><summary>詳細</summary><pre>" + esc(job.error) +
+          (res ? "\n" + esc(JSON.stringify(res, null, 2)).slice(0, 2000) : "") + "</pre></details>";
+      }
+      box.innerHTML = body;
+      const retry = document.getElementById("act-retry");
+      if (retry) {
+        retry.onclick = async () => {
+          const c = lastCatalogCall;
+          if (!c) return;
+          try {
+            await runCatalog(c.path, c.body, c.label, retry, "同じ入力で再実行", c.tries, c.stepId);
+          } catch (_) {}
+        };
+      }
+      const goDs = document.getElementById("act-goto-dataset");
+      if (goDs) goDs.onclick = () => { selected = "dataset"; view = "flow"; render(); };
+      const goAn = document.getElementById("act-goto-annotate");
+      if (goAn) goAn.onclick = () => { selected = "annotate"; view = "flow"; render(); };
+      const goData = document.getElementById("act-goto-data");
+      if (goData) goData.onclick = () => {
+        if (res && res.mission_id) {
+          selectedMission = res.mission_id;
+          previewLoadedFor = null;
+          lastResult.mission_id = res.mission_id;
+        }
+        view = "data";
+        render();
+      };
     }
     function statusBadge(st) {
       const s = String(st || "");
@@ -799,6 +947,7 @@
       const stepIds = (data.steps || []).map((s) => s.id);
       if (!selected || stepIds.indexOf(selected) < 0) selected = data.hint_step || stepIds[0] || null;
       dash = await loadDashboard(data);
+      paintHostBadge((dash && dash.host) || data.host);
       await loadIssues();
       try {
         const dm = await fetch("/api/data/missions").then((r) => r.ok ? r.json() : { missions: [] });
@@ -1014,6 +1163,36 @@
       if ((lidar.x || []).length) drawLidar(document.getElementById("data-lidar"), lidar);
       else if ((odom.points || []).length) drawPath(document.getElementById("data-lidar"), odom.points, "x", "y", "軌跡");
       else clearCanvas(document.getElementById("data-lidar"), "点群なし");
+      const actions = document.getElementById("data-actions");
+      if (actions) {
+        const mid = prev.mission_id || selectedMission || "";
+        const ingested = !!prev.ingested;
+        actions.innerHTML =
+          '<button type="button" id="data-to-qa"' + (ingested ? "" : " disabled") + ">工程4 データ確認へ</button>" +
+          '<button type="button" class="secondary" id="data-to-dataset"' + (ingested ? "" : " disabled") + ">工程7 データセットへ</button>" +
+          '<button type="button" class="secondary" id="data-to-annotate"' + (ingested ? "" : " disabled") + ">工程5 ラベルへ</button>";
+        const toQa = document.getElementById("data-to-qa");
+        if (toQa) toQa.onclick = () => {
+          lastResult.mission_id = mid;
+          selected = "data_qa";
+          view = "flow";
+          render();
+        };
+        const toDs = document.getElementById("data-to-dataset");
+        if (toDs) toDs.onclick = () => {
+          lastResult.mission_id = mid;
+          selected = "dataset";
+          view = "flow";
+          render();
+        };
+        const toAn = document.getElementById("data-to-annotate");
+        if (toAn) toAn.onclick = () => {
+          lastResult.mission_id = mid;
+          selected = "annotate";
+          view = "flow";
+          render();
+        };
+      }
     }
 
     function clearCanvas(cv, msg) {
@@ -1133,12 +1312,16 @@
       const model = data.latest_model;
       const openIssues = (k.issues_open || 0) + (k.issues_in_progress || 0);
       const next = (data.steps || []).find((s) => s.id === data.hint_step);
+      const host = dash.host || data.host || {};
+      paintHostBadge(host);
       document.getElementById("dash-now").innerHTML =
         "<div><h3>いまやること</h3><p>" + esc(data.hint) + "</p>" +
         '<p class="meta">学習段 ' + esc(dash.learning_stage || "S3") +
         "　更新 " + when(dash.updated_at) +
         (job ? "　最新ジョブ " + esc(job.kind) + " " + esc(job.status) : "") +
         (model ? "　最新モデル " + esc(model.status) : "") +
+        "　" + esc(host.alive ? "GPU worker 稼働" : "GPU worker 停止") +
+        (host.queued_host_jobs ? "（host 待ち " + host.queued_host_jobs + "）" : "") +
         "</p></div>" +
         '<div class="now-actions">' +
         '<button type="button" id="dash-open-step">工程 ' + esc(next ? String(next.n) : "") + " を実行する</button>" +
@@ -1240,6 +1423,22 @@
       }
       if (down > 0) {
         alerts.push({ cls: "bad", title: "停止中のツール " + down, body: "右のツール状態を確認してください。", go: "" });
+      }
+      if (!host.alive) {
+        alerts.push({
+          cls: Number(host.queued_host_jobs || 0) > 0 ? "bad" : "warn",
+          title: "GPU host worker が止まっています",
+          body: (host.detail || "launcher\\MLOPS_gpu_worker.bat を起動") +
+            (host.queued_host_jobs ? "（待ちジョブ " + host.queued_host_jobs + "）" : ""),
+          go: "",
+        });
+      } else if (Number(host.queued_host_jobs || 0) > 0) {
+        alerts.push({
+          cls: "warn",
+          title: "host ジョブ待ち " + host.queued_host_jobs,
+          body: "AutoE2E / CARLA 起動がキューに残っています。",
+          go: "more",
+        });
       }
       if (!alerts.length) {
         alerts.push({ cls: "", title: "注意事項はありません", body: "連動 " + wired + " / 起動のみ " + idle + "。", go: "" });
@@ -1548,9 +1747,8 @@
         hint.textContent = line;
         if (job.status === "completed" || job.status === "failed") {
           rememberResult(job.result_json);
-          const res = job.result_json && (typeof job.result_json === "string"
-            ? (() => { try { return JSON.parse(job.result_json); } catch { return null; } })()
-            : job.result_json);
+          showResultPanel(job, label);
+          const res = parseJobResult(job.result_json);
           if (res && Array.isArray(res.warnings) && res.warnings.length) {
             hint.textContent = line + " / 注意: " + res.warnings.join("; ");
           }
@@ -1559,15 +1757,14 @@
             const paths = res.paths || {};
             hint.textContent = line
               + " / AutoE2E=" + (ae.ready ? "ready" : "不可")
-              + (paths.autoe2e ? "" : "")
               + (res.next ? " / 次: " + res.next : "");
             const qaBox = document.getElementById("act-qa-result");
             if (qaBox) {
               const reasons = (ae.reasons || []).join("; ") || "—";
               qaBox.textContent =
-                "経路: 知覚=" + !!paths.perception
-                + " / E2E=" + !!paths.e2e
-                + " / AutoE2E=" + !!paths.autoe2e
+                "経路: 知覚=" + (paths.perception ? "可" : "不可")
+                + " / E2E=" + (paths.e2e ? "可" : "不可")
+                + " / AutoE2E=" + (paths.autoe2e ? "可" : "不可")
                 + "\nAutoE2E: " + (ae.ready ? "ready" : "不可 — " + reasons)
                 + (res.warnings && res.warnings.length ? "\n警告: " + res.warnings.join("; ") : "");
             }
@@ -1610,6 +1807,7 @@
     }
 
     async function runCatalog(path, body, label, btn, idleLabel, tries, stepId) {
+      lastCatalogCall = { path: path, body: body, label: label, tries: tries, stepId: stepId };
       if (btn) { btn.disabled = true; btn.textContent = "実行中…"; }
       const jobEl = document.getElementById("job");
       try {
@@ -1619,15 +1817,18 @@
           rememberResult(started);
           jobEl.textContent = label + ": " + JSON.stringify(started);
           document.getElementById("hint").textContent = jobEl.textContent;
+          showResultPanel({ status: "completed", result_json: started }, label);
           await finishStep(stepId, { status: "completed", result_json: started });
           return started;
         }
         const job = await waitJob(started.job_id, label, tries);
         await finishStep(stepId, job);
         if (job.status === "failed") {
+          showResultPanel(job, label);
           throw new Error(label + " 失敗: " + (job.error || job.job_id));
         }
         if (job.status === "timeout") {
+          showResultPanel(job, label);
           throw new Error(job.error || (label + " がタイムアウトしました"));
         }
         return job;
@@ -1738,7 +1939,10 @@
           "<label>結果 jsonl（SALT から戻す）</label>" +
           '<input id="act-jsonl" placeholder="data/annotate/M-AVBAG-001/export.jsonl" />' +
           '<button type="button" class="secondary" id="act-import">結果を Catalog に戻す</button>' +
-          '<button type="button" class="secondary" id="act-next">E2E ならデータセットへ / 次は確認へ</button>' +
+          '<div class="skip-row">' +
+          '<button type="button" class="secondary" id="act-next">次は確認へ</button>' +
+          '<button type="button" class="secondary" id="act-skip-e2e">E2E/AutoE2E なら工程7へスキップ</button>' +
+          "</div>" +
           "</div>";
       } else if (s.id === "label_review") {
         form =
@@ -1748,7 +1952,10 @@
           "<p>Xtreme1 でカメラと点群を突き合わせます（Freespace マスクには使いません）。</p>" +
           '<button type="button" id="act-dump">確認用データを出す</button>' +
           '<button type="button" id="act-go">確認完了として記録</button>' +
+          '<div class="skip-row">' +
           '<button type="button" class="secondary" id="act-next">データセットへ</button>' +
+          '<button type="button" class="secondary" id="act-skip-e2e">E2E/AutoE2E なら工程7へスキップ</button>' +
+          "</div>" +
           "</div>";
       } else if (s.id === "dataset") {
         form =
@@ -1771,6 +1978,7 @@
           "<label>AutoE2E rig（Town01 の 6 カメラは carla-town01）</label>" +
           '<select id="act-rig"><option value="">既定の rig</option></select>' +
           "</div>" +
+          '<pre id="act-mission-ready" class="muted" style="white-space:pre-wrap;font-size:12px;min-height:1.5em"></pre>' +
           '<button type="button" id="act-go">データセットを生成</button>' +
           "</div>";
       } else if (s.id === "train") {
@@ -2014,13 +2222,18 @@
           list.length ? "選んでください" : "先に取込を実行してください"
         );
       }
+      paintHostBadge(opts.host || (data && data.host) || (dash && dash.host));
       const dsSel = document.getElementById("act-ds");
       if (dsSel) {
         const list = opts.datasets || [];
         dsSel.innerHTML = optList(
           list,
           "dataset_version_id",
-          (it) => (it.name || it.dataset_id) + " v" + it.version + " / " + (it.task || "") + " / " + it.dataset_version_id,
+          (it) => {
+            const shortId = String(it.dataset_version_id || "").slice(0, 18);
+            return (it.task || "?") + " · " + (it.name || it.dataset_id) + " v" + it.version
+              + " · " + when(it.created_at) + " · " + shortId;
+          },
           list.length ? "選んでください" : "先にデータセットを生成してください"
         );
       }
@@ -2030,7 +2243,12 @@
         runSel.innerHTML = optList(
           runs,
           "run_id",
-          (it) => it.run_id + " / " + it.task + " / " + it.status,
+          (it) => {
+            const m = metricLine(it.metrics_json);
+            const shortId = String(it.run_id || "").slice(0, 12);
+            return (it.task || "?") + " · " + (it.stage || "") + " · " + m
+              + " · " + when(it.created_at) + " · " + shortId + "…";
+          },
           runs.length ? "選んでください" : "先に学習を実行してください"
         );
       }
@@ -2213,6 +2431,52 @@
           render();
         };
       }
+      const skipE2e = document.getElementById("act-skip-e2e");
+      if (skipE2e) {
+        skipE2e.onclick = () => {
+          selected = "dataset";
+          view = "flow";
+          render();
+        };
+      }
+      function refreshMissionReady() {
+        const box = document.getElementById("act-mission-ready");
+        const midEl = document.getElementById("act-dsmission");
+        const taskEl = document.getElementById("act-task");
+        if (!box || !midEl) return;
+        const mid = (midEl.value || "").trim();
+        const task = taskEl ? taskEl.value : "";
+        if (task !== "autoe2e") {
+          box.textContent = "";
+          return;
+        }
+        if (!mid) {
+          box.textContent = "AutoE2E にはミッション選択が必要です。";
+          return;
+        }
+        box.textContent = "ミッション " + mid + " の AutoE2E 可否を確認中…";
+        fetch("/api/missions/" + encodeURIComponent(mid) + "/autoe2e")
+          .then((r) => r.ok ? r.json() : null)
+          .then((ae) => {
+            if (!ae) {
+              box.textContent = "ミッション " + mid + " の AutoE2E 判定を取得できませんでした。";
+              return;
+            }
+            box.textContent = ae.ready
+              ? ("AutoE2E ready · frames≈" + (ae.frames || "?") + " · max samples≈" + (ae.max_samples || "?"))
+              : ("AutoE2E 不可: " + ((ae.reasons || []).join("; ") || "理由不明"));
+          })
+          .catch(() => {
+            box.textContent = "ミッション " + mid + " の AutoE2E 判定を取得できませんでした。";
+          });
+      }
+      if (dsMissionSel && dsMissionSel.tagName === "SELECT") {
+        dsMissionSel.onchange = refreshMissionReady;
+      }
+      if (taskSel) {
+        taskSel.addEventListener("change", refreshMissionReady);
+      }
+      refreshMissionReady();
       const openData = document.getElementById("act-open-data");
       if (openData) openData.onclick = () => { view = "data"; render(); };
       const dumpBtn = document.getElementById("act-dump");

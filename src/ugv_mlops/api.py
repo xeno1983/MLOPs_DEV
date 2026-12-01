@@ -246,6 +246,7 @@ def status() -> dict:
         "models": models,
         "jobs": {r["status"]: r["n"] for r in jobs},
         "sync": {r["status"]: r["n"] for r in syncs},
+        "host": _host_runtime(),
     }
 
 
@@ -508,6 +509,7 @@ def pipeline() -> dict:
         "latest_job": dict(latest_job) if latest_job else None,
         "latest_model": dict(latest_model) if latest_model else None,
         "integrations": _integrations_status(),
+        "host": _host_runtime(),
     }
 
 
@@ -725,7 +727,14 @@ def dashboard() -> dict:
             "issues": [_row(r) for r in issue_rows],
         },
         "integrations": _integrations_status(),
+        "host": _host_runtime(),
     }
+
+
+def _host_runtime() -> dict:
+    from ugv_mlops.autoe2e import host_runtime_status
+
+    return host_runtime_status()
 
 
 def _integrations_status() -> dict:
@@ -983,7 +992,7 @@ def flow_options() -> dict:
         runs = conn.execute(
             text(
                 """
-                SELECT run_id, dataset_version_id, task, stage, status, created_at
+                SELECT run_id, dataset_version_id, task, stage, status, metrics_json, created_at
                 FROM training_run
                 ORDER BY created_at DESC
                 LIMIT 30
@@ -1062,6 +1071,7 @@ def flow_options() -> dict:
                 {"id": tid, **spec} for tid, spec in ANNOTATE_TOOLS.items()
             ],
             "autoe2e_rigs": autoe2e_rigs,
+            "host": _host_runtime(),
         }
     )
 
@@ -1081,6 +1091,23 @@ def get_mission(mission_id: str) -> dict:
     if not detail["raw_exists"] and not detail["parsed_exists"]:
         raise HTTPException(404, "ミッションが見つかりません")
     return detail
+
+
+@app.get("/missions/{mission_id}/autoe2e")
+def mission_autoe2e(mission_id: str) -> dict:
+    """工程7向け: ミッション単位の AutoE2E 切出し可否（同期・軽量）。"""
+    from ugv_mlops.autoe2e_vehicle import mission_autoe2e_readiness
+
+    got = mission_autoe2e_readiness(mission_id)
+    if got is None:
+        return {
+            "mission_id": mission_id,
+            "ready": False,
+            "reasons": ["このミッションに検査可能な bag 原本がありません"],
+        }
+    out = dict(got)
+    out["mission_id"] = mission_id
+    return jsonable_encoder(out)
 
 
 @app.get("/missions/{mission_id}/topics")

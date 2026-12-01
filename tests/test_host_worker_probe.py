@@ -6,7 +6,7 @@ import time
 from pathlib import Path
 
 from ugv_mlops import autoe2e, jobs
-from ugv_mlops.autoe2e import _host_worker_alive
+from ugv_mlops.autoe2e import _host_worker_alive, host_runtime_status
 from ugv_mlops.jobs import _carla_host_job, touch_host_heartbeat
 from ugv_mlops.settings import settings
 
@@ -18,6 +18,9 @@ def test_touch_heartbeat_marks_alive(tmp_path, monkeypatch):
     ok, detail = _host_worker_alive(max_age_sec=5)
     assert ok is True
     assert "heartbeat OK" in detail
+    st = host_runtime_status(max_age_sec=5)
+    assert st["alive"] is True
+    assert st["queued_host_jobs"] == 0 or isinstance(st["queued_host_jobs"], int)
 
 
 def test_stale_heartbeat_is_not_alive(tmp_path, monkeypatch):
