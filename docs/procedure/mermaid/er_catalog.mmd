@@ -1,0 +1,89 @@
+%%{init: {'theme': 'base', 'themeVariables': { 'primaryColor': '#172028', 'primaryTextColor': '#e7eef4', 'primaryBorderColor': '#3dd6c6', 'lineColor': '#7eb6ff', 'secondaryColor': '#1a242c', 'tertiaryColor': '#0e1418', 'attributeBackgroundColorOdd': '#172028', 'attributeBackgroundColorEven': '#1a242c'}}}%%
+erDiagram
+  vehicle ||--o{ mission : has
+  mission ||--o{ ingest_session : logs
+  mission ||--o{ learning_sample : yields
+  learning_sample ||--o{ annotation : labeled_by
+  learning_sample ||--o{ dataset_item : member_of
+  dataset ||--o{ dataset_version : versions
+  dataset_version ||--o{ dataset_item : contains
+  dataset_version ||--o{ training_run : trains
+  training_run ||--o| model_version : promotes_to
+  model_version ||--o{ promotion_event : history
+  model_version ||--o{ update_package : packs
+  model_version ||--o{ model_issue : issues
+  update_package ||--o{ sync_transaction : delivers
+  update_package ||--o{ model_issue : relates
+  vehicle ||--o{ model_issue : reports
+  model_issue ||--o{ model_issue_event : timeline
+
+  vehicle {
+    text vehicle_id PK
+    text platform_type
+  }
+  mission {
+    text mission_id PK
+    text vehicle_id FK
+    text classification
+  }
+  learning_sample {
+    text sample_id PK
+    text mission_id FK
+    text modality
+    text object_uri
+    text sha256
+  }
+  annotation {
+    uuid annotation_id PK
+    text sample_id FK
+    text label_type
+    jsonb label_json
+  }
+  dataset {
+    text dataset_id PK
+    text task
+  }
+  dataset_version {
+    text dataset_version_id PK
+    text dataset_id FK
+    int version
+    text object_uri
+  }
+  dataset_item {
+    text dataset_version_id PK_FK
+    text sample_id PK_FK
+    text split
+  }
+  training_run {
+    text run_id PK
+    text dataset_version_id FK
+    text stage
+    jsonb metrics_json
+  }
+  model_version {
+    text model_id PK
+    text run_id FK
+    text status
+    text artifact_uri
+  }
+  update_package {
+    text package_id PK
+    text model_id FK
+    text sha256
+  }
+  sync_transaction {
+    text tx_id PK
+    text package_id FK
+    text status
+  }
+  job {
+    uuid job_id PK
+    text kind
+    text status
+    jsonb payload_json
+  }
+  audit_log {
+    bigserial audit_id PK
+    text action
+    text object_id
+  }

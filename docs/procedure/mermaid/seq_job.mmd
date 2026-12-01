@@ -1,0 +1,31 @@
+%%{init: {'theme': 'base', 'themeVariables': { 'primaryColor': '#172028', 'primaryTextColor': '#e7eef4', 'primaryBorderColor': '#3dd6c6', 'lineColor': '#7eb6ff', 'secondaryColor': '#1a242c', 'tertiaryColor': '#0e1418', 'noteBkgColor': '#1a242c', 'noteTextColor': '#e0b15b', 'actorBkg': '#172028', 'actorBorder': '#3dd6c6', 'actorTextColor': '#e7eef4', 'signalColor': '#e7eef4', 'signalTextColor': '#e7eef4', 'labelBoxBkgColor': '#172028', 'labelTextColor': '#3dd6c6', 'activationBkgColor': '#1a242c', 'sequenceNumberColor': '#0e1418'}}}%%
+sequenceDiagram
+  actor Op as 運用者
+  participant UI as Portal/CLI
+  participant API as Catalog API
+  participant DB as Postgres job
+  participant W as Worker
+  participant Mod as ドメイン処理
+  participant S3 as SeaweedFS
+  participant MF as MLflow
+
+  Op->>UI: 工程を実行
+  UI->>API: POST /ingest|/train|/gate …
+  API->>API: enqueue + runner_for
+  API->>DB: INSERT queued
+  API-->>UI: job_id
+  loop ポーリング
+    W->>DB: 奪取 SKIP LOCKED
+    W->>DB: running
+    W->>Mod: _dispatch(kind)
+    alt ファイル系
+      Mod->>S3: put / get
+    end
+    alt 学習
+      Mod->>MF: metrics / artifact
+    end
+    Mod-->>W: result
+    W->>DB: completed
+  end
+  UI->>API: GET /jobs/{id}
+  Note over UI: failed なら次工程へ進めない
