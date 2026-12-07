@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { Code, Select, Stack, Text, TextInput } from "@mantine/core";
 import { StepShell } from "@/components/ops/StepShell";
 import { useCatalogJob } from "@/hooks/useCatalogJob";
@@ -11,6 +11,8 @@ type Props = {
   host?: HostStatus | null;
   onRefresh?: () => void;
 };
+
+const CHUNK_BYTES = 8 * 1024 * 1024;
 
 function parseResult(raw: unknown): Record<string, unknown> | null {
   if (!raw) return null;
@@ -34,6 +36,7 @@ export function PackageSyncStep({ step, onRefresh }: Props) {
   const [syncLine, setSyncLine] = useState("");
   const [syncing, setSyncing] = useState(false);
   const [localResult, setLocalResult] = useState<JobResultView | null>(null);
+  const pendingTx = useRef<{ tx: string; size: number } | null>(null);
 
   const models = useMemo(
     () =>
@@ -44,6 +47,98 @@ export function PackageSyncStep({ step, onRefresh }: Props) {
     [options],
   );
 
+  const pumpChunks = async (tx: string, sizeHint: number) => {
+    let last: Record<string, unknown> = {};
+    let prevSent = -1;
+    let guard = Math.max(64, Math.ceil((sizeHint || CHUNK_BYTES) / CHUNK_BYTES) + 8);
+    for (let i = 0; i < guard; i++) {
+      last = await catalogApi.post<Record<string, unknown>>(
+        `/sync/${encodeURIComponent(tx)}/chunk?max_bytes=${CHUNK_BYTES}`,
+        {},
+      );
+      const sent = Number(last.bytes_sent || 0);
+      const total = Number(last.size_bytes || 0);
+      setSyncLine(`同期 ${tx}: ${String(last.status || "")} ${sent}/${total}`);
+      if (last.done || (total > 0 && sent >= total)) return last;
+      if (sent <= prevSent) break;
+      prevSent = sent;
+      if (total > 0) guard = Math.max(guard, Math.ceil(total / CHUNK_BYTES) + 8);
+    }
+    return last;
+  };
+
+  const deliver = async (resume: boolean) => {
+    if (!resume && !modelId) return;
+    setLocalResult(null);
+    job.setError(null);
+    setSyncing(true);
+    let tx = "";
+    try {
+      let size = 0;
+      if (resume && pendingTx.current) {
+        tx = pendingTx.current.tx;
+        size = pendingTx.current.size;
+        setSyncLine(`同期を再開: ${tx}`);
+      } else {
+        if (!modelId) return;
+        pendingTx.current = null;
+        setSyncLine("");
+        const started = await catalogApi.post<{ job_id?: string }>("/packages", {
+          model_id: modelId,
+          target_stage: stage,
+        });
+        if (!started.job_id) throw new Error("package job_id がありません");
+        let packageId: string | undefined;
+        for (let i = 0; i < 90; i++) {
+          await new Promise((r) => setTimeout(r, 2000));
+          const j = await catalogApi.job(started.job_id);
+          setSyncLine(`パッケージ: ${String(j.status)} / ${started.job_id.slice(0, 8)}…`);
+          if (j.status === "failed") throw new Error(String(j.error || "package failed"));
+          if (j.status === "completed") {
+            const rj = parseResult(j.result_json);
+            packageId = rj?.package_id ? String(rj.package_id) : undefined;
+            break;
+          }
+        }
+        if (!packageId) throw new Error("パッケージ ID が取れませんでした");
+
+        const syncStart = await catalogApi.post<{
+          tx_id?: string;
+          status?: string;
+          bytes_sent?: number;
+          size_bytes?: number;
+        }>("/sync", { package_id: packageId, vehicle_id: vehicleId.trim() || "UGV-01" });
+        if (!syncStart.tx_id) throw new Error("tx_id がありません");
+        tx = syncStart.tx_id;
+        size = Number(syncStart.size_bytes || 0);
+        pendingTx.current = { tx, size };
+      }
+
+      const last = await pumpChunks(tx, size);
+      const sent = Number(last.bytes_sent || 0);
+      const total = Number(last.size_bytes || 0);
+      const finished = Boolean(last.done) || (total > 0 && sent >= total);
+      if (!finished) {
+        setLocalResult({
+          status: "timeout",
+          error: "同期が完了しませんでした（部分送信の可能性）。再実行で同じ送信を続けます。",
+          result: last as JobResultView["result"],
+        });
+        throw new Error(`同期が完了しませんでした。tx=${tx}`);
+      }
+      pendingTx.current = null;
+      setLocalResult({ status: "completed", result: last as JobResultView["result"] });
+      if (last.delivery_path) {
+        setSyncLine(`同期完了: ${String(last.delivery_path)}（車両向け受け渡しフォルダ）`);
+      }
+      onRefresh?.();
+    } catch (e) {
+      job.setError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setSyncing(false);
+    }
+  };
+
   return (
     <StepShell
       stepN={step.n}
@@ -53,69 +148,11 @@ export function PackageSyncStep({ step, onRefresh }: Props) {
       primaryLabel="パッケージを送る"
       primaryLoading={job.loading || syncing}
       blockedReasons={!modelId ? ["モデルを選んでください"] : []}
-      onPrimary={async () => {
-        if (!modelId) return;
-        setLocalResult(null);
-        setSyncLine("");
-        setSyncing(true);
-        try {
-          const started = await catalogApi.post<{ job_id?: string }>("/packages", {
-            model_id: modelId,
-            target_stage: stage,
-          });
-          if (!started.job_id) throw new Error("package job_id がありません");
-          // Wait package job
-          let packageId: string | undefined;
-          for (let i = 0; i < 90; i++) {
-            await new Promise((r) => setTimeout(r, 2000));
-            const j = await catalogApi.job(started.job_id);
-            setSyncLine(`パッケージ: ${String(j.status)} / ${started.job_id.slice(0, 8)}…`);
-            if (j.status === "failed") throw new Error(String(j.error || "package failed"));
-            if (j.status === "completed") {
-              const rj = parseResult(j.result_json);
-              packageId = rj?.package_id ? String(rj.package_id) : undefined;
-              break;
-            }
-          }
-          if (!packageId) throw new Error("パッケージ ID が取れませんでした");
-
-          const syncStart = await catalogApi.post<{ tx_id?: string; status?: string; bytes_sent?: number; size_bytes?: number }>(
-            "/sync",
-            { package_id: packageId, vehicle_id: vehicleId.trim() || "UGV-01" },
-          );
-          const tx = syncStart.tx_id;
-          if (!tx) throw new Error("tx_id がありません");
-          let last: Record<string, unknown> = syncStart;
-          for (let i = 0; i < 200; i++) {
-            last = await catalogApi.post(`/sync/${encodeURIComponent(tx)}/chunk`, {});
-            setSyncLine(
-              `同期 ${tx}: ${String(last.status || "")} ${Number(last.bytes_sent || 0)}/${Number(last.size_bytes || 0)}`,
-            );
-            if (last.done) break;
-          }
-          if (!last.done) {
-            setLocalResult({
-              status: "timeout",
-              error: "同期が完了しませんでした（部分送信の可能性）",
-              result: last as JobResultView["result"],
-            });
-            throw new Error(`同期が完了しませんでした。tx=${tx}`);
-          }
-          setLocalResult({ status: "completed", result: last as JobResultView["result"] });
-          if (last.delivery_path) {
-            setSyncLine(`同期完了: ${String(last.delivery_path)}（車両向け受け渡しフォルダ）`);
-          }
-          onRefresh?.();
-        } catch (e) {
-          job.setError(e instanceof Error ? e.message : String(e));
-        } finally {
-          setSyncing(false);
-        }
-      }}
+      onPrimary={() => void deliver(false)}
       activeJobId={job.jobId}
       jobLabel="UGV 配送"
       result={localResult || job.result}
-      onRetry={() => void job.retry()}
+      onRetry={() => void deliver(Boolean(pendingTx.current))}
     >
       <Stack gap="sm">
         <Select

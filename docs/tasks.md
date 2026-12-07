@@ -133,13 +133,14 @@ Catalog の `dataset.task` と、版切り・学習・ゲート・デモの対�
 ## 変更するときの目安
 
 - **クラス追加（obstacle_cls）**: Label Studio 設定 + `artifact_policy.yaml` + `train.CLASSES` + 新 `dataset_version`
-- **新 task**: `build_*` / `train_*` / gate 指標 / ポータル選択肢 / 本表を追加（詳細は設計時のタスクレジストリ案）
+- **新 task / 新モデル追加の手順・API**: **[add-task.md](add-task.md)**（チェックリスト・エンドポイント・ポータル配線）
 - **format 変更**: 新 `dataset_version.format` を切り、学習ローダだけ分岐。旧版 ID は残す
 
 ---
 
 ## 関連
 
+- [add-task.md](add-task.md) — 新規タスク・モデル追加の手順と API
 - [dataset.md](dataset.md) — inbox / labels.jsonl / bag 契約
 - [annotation.md](annotation.md) — 工程5–6 のツール分担
 - [usage.md](usage.md) — 日常操作とデモ

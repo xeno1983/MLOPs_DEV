@@ -62,3 +62,15 @@ def parse_s3_uri(uri: str) -> tuple[str, str]:
     rest = uri[5:]
     bucket, _, key = rest.partition("/")
     return bucket, key
+
+
+def try_remove_uri(uri: str | None) -> bool:
+    """Best-effort S3 object delete. Returns True when removed."""
+    if not uri or not str(uri).startswith("s3://"):
+        return False
+    try:
+        bucket, key = parse_s3_uri(str(uri))
+        client().remove_object(bucket, key)
+        return True
+    except Exception:
+        return False

@@ -43,12 +43,67 @@ def _sql_in(column: str, values: list[str], prefix: str) -> tuple[str, dict]:
     return f" AND {column} IN ({keys})", params
 
 
+def _scope_clause(
+    sample_ids: list[str],
+    mission_ids: list[str],
+    *,
+    sample_col: str = "s.sample_id",
+    mission_col: str = "s.mission_id",
+    sample_prefix: str = "sid",
+    mission_prefix: str = "mid",
+) -> tuple[str, dict]:
+    """Whole missions and explicit samples are both included.
+
+    sample_ids must not replace mission_ids. A checked version is the whole
+    mission; sample_ids are only the files picked inside other versions.
+    """
+    parts: list[str] = []
+    params: dict = {}
+    if mission_ids:
+        clause, extra = _sql_in(mission_col, mission_ids, mission_prefix)
+        parts.append(clause[5:])
+        params.update(extra)
+    if sample_ids:
+        clause, extra = _sql_in(sample_col, sample_ids, sample_prefix)
+        parts.append(clause[5:])
+        params.update(extra)
+    if not parts:
+        return "", params
+    if len(parts) == 1:
+        return " AND " + parts[0], params
+    return " AND (" + " OR ".join(parts) + ")", params
+
+
+def _cap_per_mission(inner_sql: str) -> str:
+    """Keep up to :lim files on every mission. A single global LIMIT fills the
+    first missions and leaves later ready missions with an empty file list.
+    """
+    return f"""
+        SELECT capped.sample_id, capped.mission_id, capped.modality, capped.object_uri,
+               capped.ts, capped.meta_json, capped.label_type, capped.label
+        FROM (
+            SELECT base.*,
+                   ROW_NUMBER() OVER (
+                       PARTITION BY base.mission_id
+                       ORDER BY base.ts NULLS LAST, base.sample_id
+                   ) AS _rn
+            FROM (
+                {inner_sql}
+            ) AS base
+        ) AS capped
+        WHERE capped._rn <= :lim
+    """
+
+
 def list_eligible_sources(
     task: str = "obstacle_cls",
     mission_id: str | None = None,
     limit: int = 400,
 ) -> dict:
-    """Catalog 登録済みデータのうち、指定タスクでデータセットに使えるもの。"""
+    """Catalog 登録済みデータのうち、指定タスクでデータセットに使えるもの。
+
+    limit はミッションごとのファイル一覧上限。全体の先頭 N 件で切らない。
+    """
     limit = max(1, min(int(limit or 400), 2000))
     task_key = (task or "obstacle_cls").strip().lower()
     mission_ids = _normalize_ids(None, mission_id)
@@ -89,7 +144,6 @@ def list_eligible_sources(
                   AND (s.declassified = TRUE OR s.classification = 'UNCLASSIFIED')
                   {sample_filter}
                 ORDER BY s.sample_id, a.ts DESC, a.annotation_id DESC
-                LIMIT :lim
             """
         elif task_key in {"e2e", "e2e_sequence", "end_to_end"}:
             sample_sql = f"""
@@ -104,7 +158,6 @@ def list_eligible_sources(
                   )
                   {sample_filter}
                 ORDER BY s.ts NULLS LAST, s.sample_id
-                LIMIT :lim
             """
         elif task_key in {"autoe2e", "auto_e2e", "autoe2e_finetune"}:
             # シーン切出しは bag 単位。候補はミッション一覧のみ。
@@ -121,13 +174,15 @@ def list_eligible_sources(
                   AND (s.declassified = TRUE OR s.classification = 'UNCLASSIFIED')
                   {sample_filter}
                 ORDER BY s.sample_id, a.ts DESC, a.annotation_id DESC
-                LIMIT :lim
             """
 
         samples = []
         if sample_sql:
             samples = (
-                conn.execute(text(sample_sql), {**sample_params, "lim": limit}).mappings().all()
+                conn.execute(
+                    text(_cap_per_mission(sample_sql)),
+                    {**sample_params, "lim": limit},
+                ).mappings().all()
             )
 
     files_by_mission: dict[str, list[dict]] = {}
@@ -190,6 +245,7 @@ def list_eligible_sources(
         mission_rows.append(mission_rec)
         version_files = files_by_mission.get(mid, [])
         # ファイル一覧は ready な版を優先。autoe2e は bag 単位なので files 空で版だけ出す。
+        # eligible は DB 上の件数。一覧はミッションごとの上限で切ることがある。
         if ready or version_files:
             versions.append(
                 {
@@ -198,7 +254,8 @@ def list_eligible_sources(
                     "label": mid,
                     "ready": ready,
                     "reason": reason,
-                    "eligible": eligible_n if not version_files else len(version_files),
+                    "eligible": eligible_n,
+                    "files_truncated": eligible_n > len(version_files),
                     "samples": samples_n,
                     "files": version_files,
                 }
@@ -309,16 +366,7 @@ def build_dataset(
     work.mkdir(parents=True, exist_ok=True)
 
     with connect() as conn:
-        params: dict = {}
-        extra_filter = ""
-        if selected_samples:
-            clause, extra = _sql_in("s.sample_id", selected_samples, "sid")
-            extra_filter += clause
-            params.update(extra)
-        elif selected_missions:
-            clause, extra = _sql_in("s.mission_id", selected_missions, "mid")
-            extra_filter += clause
-            params.update(extra)
+        extra_filter, params = _scope_clause(selected_samples, selected_missions)
         # 同一 sample に複数 class ラベルがあっても最新1件だけ使う
         rows = conn.execute(
             text(
@@ -336,11 +384,12 @@ def build_dataset(
             params,
         ).mappings().all()
         if not rows:
-            scope = ""
+            bits: list[str] = []
+            if selected_missions:
+                bits.append("missions " + ", ".join(selected_missions))
             if selected_samples:
-                scope = f" for selected samples ({len(selected_samples)})"
-            elif selected_missions:
-                scope = f" for missions {', '.join(selected_missions)}"
+                bits.append(f"samples ({len(selected_samples)})")
+            scope = f" for {' and '.join(bits)}" if bits else ""
             raise RuntimeError("no labeled unclassified samples available" + scope)
 
         conn.execute(

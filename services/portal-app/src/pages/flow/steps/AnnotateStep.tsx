@@ -117,7 +117,7 @@ export function AnnotateStep({ step, onRefresh }: Props) {
               : "カメラを Label Studio http://127.0.0.1:8081 に投入します。"}
         </Text>
         <TextInput
-          label="結果 jsonl（SALT から戻す）"
+          label={tool === "salt" ? "結果 jsonl（SALT から戻す）" : "結果 jsonl（Catalog に戻す）"}
           value={jsonl}
           onChange={(e) => setJsonl(e.currentTarget.value)}
         />
@@ -133,7 +133,7 @@ export function AnnotateStep({ step, onRefresh }: Props) {
             try {
               await job.run("/annotate/import-jsonl", {
                 path: jsonl.trim(),
-                tool: tool === "labelstudio" ? "salt" : tool,
+                tool,
               });
             } finally {
               setImporting(false);

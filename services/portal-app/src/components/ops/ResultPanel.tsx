@@ -14,6 +14,9 @@ export type JobResultView = {
     autoe2e?: { ready?: boolean; reasons?: string[] };
     reasons?: string[];
     mlflow_ok?: boolean;
+    ok?: boolean;
+    pass?: boolean | null;
+    summary?: string;
   } | null;
 };
 
@@ -47,12 +50,15 @@ export function ResultPanel({ label = "実行結果", job, onRetry }: Props) {
   const paths = res?.paths;
   const nextText = res?.next || res?.hint;
   const reasons = res?.reasons || res?.autoe2e?.reasons || [];
+  const incomplete = res?.pass === false || res?.ok === false;
+  const summary = typeof res?.summary === "string" ? res.summary : "";
 
-  if (!failed && !warnings.length && !paths && !nextText && !res?.autoe2e && !job.error) {
+  if (!failed && !incomplete && !warnings.length && !paths && !nextText && !summary && !res?.autoe2e && !job.error) {
     return null;
   }
 
-  const color = failed ? "red" : warnings.length ? "orange" : "teal";
+  const color = failed ? "red" : incomplete || warnings.length ? "orange" : "teal";
+  const badge = failed ? "失敗" : incomplete ? "未完了" : warnings.length ? "注意あり" : "成功";
 
   return (
     <Alert
@@ -62,12 +68,13 @@ export function ResultPanel({ label = "実行結果", job, onRetry }: Props) {
         <Group gap="sm">
           <Text fw={700}>{label}</Text>
           <Badge color={color} variant="filled" size="sm">
-            {failed ? "失敗" : warnings.length ? "注意あり" : "成功"}
+            {badge}
           </Badge>
         </Group>
       }
     >
       <Stack gap="sm">
+        {summary ? <Text size="sm">{summary}</Text> : null}
         {failed && job.error ? (
           <Text size="sm" fw={600}>
             {job.error}

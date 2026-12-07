@@ -101,9 +101,8 @@ export function DatasetStep({ step, host, onRefresh }: Props) {
           ? (data.versions || []).find((v) => v.mission_id === want || v.version_id === want)
           : null;
         if (version) {
-          const files = (version.files || []).map((f) => f.sample_id);
           setMissionIds([version.mission_id || version.version_id]);
-          setSampleIds(files);
+          setSampleIds([]);
           prefillMission.current = "";
         } else if (task === "autoe2e") {
           const ready = (data.missions || []).filter((m) => m.ready).map((m) => m.mission_id);
@@ -191,7 +190,9 @@ export function DatasetStep({ step, host, onRefresh }: Props) {
   const blocked: string[] = [];
   if (!datasetId.trim()) blocked.push("データセット ID を入れてください");
   if (isAutoe2e && !missionIds.length) blocked.push("登録データの版を選んでください");
-  if (supportsSamplePick && !sampleIds.length) blocked.push("データ版を開き、含めるファイルを選んでください");
+  if (supportsSamplePick && !sampleIds.length && !missionIds.length) {
+    blocked.push("データ版を開き、含めるファイルを選んでください");
+  }
   if (task === "autoe2e" && host && !host.alive) {
     blocked.push(host.detail || host.fix || "GPU host worker が停止中です");
   }
@@ -202,8 +203,13 @@ export function DatasetStep({ step, host, onRefresh }: Props) {
     blocked.push("カタログに登録済みの走行データがありません（工程3へ）");
   }
 
+  const selectedVersionCount = versions.filter((v) => {
+    const id = v.mission_id || v.version_id;
+    if (missionIds.includes(id)) return true;
+    return (v.files || []).some((f) => sampleIds.includes(f.sample_id));
+  }).length;
   const selectedSummary = supportsSamplePick
-    ? `選択中: データ版 ${missionIds.length} · ファイル ${sampleIds.length}`
+    ? `選択中: データ版 ${selectedVersionCount} · 個別ファイル ${sampleIds.length}`
     : `選択中: データ版 ${missionIds.length}`;
 
   return (
@@ -225,7 +231,7 @@ export function DatasetStep({ step, host, onRefresh }: Props) {
           mission_ids: missionIds,
           mission_id: missionIds[0] || null,
         };
-        if (supportsSamplePick) body.sample_ids = sampleIds;
+        if (supportsSamplePick && sampleIds.length) body.sample_ids = sampleIds;
         if (task === "autoe2e" && rig) body.autoe2e_rig = rig;
         await job.run("/datasets/build", body);
       }}
@@ -272,6 +278,7 @@ export function DatasetStep({ step, host, onRefresh }: Props) {
             <DatasetSourceTree
               versions={versions}
               sampleIds={sampleIds}
+              missionIds={missionIds}
               loading={eligibleLoading}
               onChange={(nextSamples, nextMissions) => {
                 setSampleIds(nextSamples);

@@ -220,17 +220,23 @@ def run_sim_eval(
     result["demo_probe"] = ran
 
     ready = bool(carla["ok"] and entry["scripts"])
+    if ready:
+        warning = (
+            "閉ループ走行は未実施です。vad_mining_demo.py --help は入口確認だけで、"
+            "CARLA 上の走行結果ではありません。"
+        )
+        summary = "CARLA と評価スクリプトは見えていますが、走行テスト自体は終わっていません。"
+    else:
+        warning = "CARLA または評価スクリプトが未準備のため、閉ループ走行は実施していません。"
+        summary = "CARLA または評価スクリプトが未準備です。host worker と CARLA を起動してください。"
     result.update(
         {
-            "ok": True,
-            "pass": None if not ready else False,
+            "ok": False,
+            "pass": False,
             "kind": "closedloop_session",
             "ready": ready,
-            "summary": (
-                "CARLA 閉ループ評価セッションを用意しました。"
-                if ready
-                else "CARLA または評価スクリプトが未準備です。host worker と CARLA を起動してください。"
-            ),
+            "warnings": [warning],
+            "summary": summary,
             "howto": [
                 "1. GPU host worker を起動（CARLA launch 用）",
                 "2. 工程9から閉ループ評価を再実行、または start-carla.ps1",

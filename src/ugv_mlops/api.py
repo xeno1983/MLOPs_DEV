@@ -792,6 +792,13 @@ def list_samples(limit: int = 50) -> list[dict]:
     return [dict(r) for r in rows]
 
 
+@app.delete("/samples/{sample_id}")
+def samples_delete(sample_id: str) -> dict:
+    from ugv_mlops.catalog_admin import delete_sample
+
+    return delete_sample(sample_id)
+
+
 @app.get("/datasets")
 def list_datasets() -> list[dict]:
     with connect() as conn:
@@ -808,6 +815,20 @@ def list_datasets() -> list[dict]:
     return [dict(r) for r in rows]
 
 
+@app.delete("/datasets/versions/{dataset_version_id}")
+def dataset_versions_delete(dataset_version_id: str) -> dict:
+    from ugv_mlops.catalog_admin import delete_dataset_version
+
+    return delete_dataset_version(dataset_version_id)
+
+
+@app.delete("/datasets/{dataset_id}")
+def datasets_delete(dataset_id: str) -> dict:
+    from ugv_mlops.catalog_admin import delete_dataset
+
+    return delete_dataset(dataset_id)
+
+
 @app.get("/models")
 def list_models() -> list[dict]:
     with connect() as conn:
@@ -821,6 +842,13 @@ def list_models() -> list[dict]:
             )
         ).mappings().all()
     return [dict(r) for r in rows]
+
+
+@app.delete("/models/{model_id}")
+def models_delete(model_id: str) -> dict:
+    from ugv_mlops.catalog_admin import delete_model
+
+    return delete_model(model_id)
 
 
 @app.get("/models/deployed")
@@ -877,6 +905,13 @@ def get_job(job_id: str) -> dict:
     if not row:
         raise HTTPException(404, "job not found")
     return jsonable_encoder(dict(row))
+
+
+@app.delete("/jobs/{job_id}")
+def jobs_delete(job_id: str) -> dict:
+    from ugv_mlops.catalog_admin import delete_job
+
+    return delete_job(job_id)
 
 
 @app.get("/jobs/{job_id}/progress")
@@ -1154,6 +1189,13 @@ def missions() -> dict:
     from ugv_mlops.bag_pipeline import list_missions
 
     return {"missions": list_missions()}
+
+
+@app.delete("/missions/{mission_id}")
+def missions_delete(mission_id: str) -> dict:
+    from ugv_mlops.catalog_admin import delete_mission
+
+    return delete_mission(mission_id)
 
 
 @app.get("/missions/{mission_id}")
@@ -1491,10 +1533,18 @@ def sync(req: SyncReq) -> dict:
 
 
 @app.post("/sync/{tx_id}/chunk")
-def sync_chunk(tx_id: str, max_bytes: int = 65536) -> dict:
-    from ugv_mlops.sync import send_chunk
+def sync_chunk(tx_id: str, max_bytes: int = 8 * 1024 * 1024) -> dict:
+    from ugv_mlops.sync import MAX_CHUNK_BYTES, send_chunk
 
-    return send_chunk(tx_id, max_bytes)
+    capped = max(1, min(int(max_bytes), MAX_CHUNK_BYTES))
+    return send_chunk(tx_id, capped)
+
+
+@app.delete("/sync/{tx_id}")
+def sync_delete(tx_id: str) -> dict:
+    from ugv_mlops.catalog_admin import delete_sync
+
+    return delete_sync(tx_id)
 
 
 @app.post("/demo")

@@ -51,7 +51,7 @@ export function AppShell({ host, integrations, hint, hintTone = "next", onRefres
           </Group>
           <Group className="ugv-rise ugv-rise-delay-1" gap="sm" wrap="nowrap" align="center">
             {!onDashboard ? <HostBadge host={host} /> : null}
-            <ConsoleMenu onRefresh={onRefresh} />
+            <ConsoleMenu onRefresh={onRefresh} integrations={integrations} />
           </Group>
         </Group>
       </MantineAppShell.Header>

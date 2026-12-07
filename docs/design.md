@@ -307,7 +307,7 @@ flowchart TB
 
 ### 5.4 タスクごとの中身
 
-学習は `dataset.task` で分岐する（`train_from_dataset`）。**運用向けの一覧・確認方法・未配線領域**は [tasks.md](tasks.md)。
+学習は `dataset.task` で分岐する（`train_from_dataset`）。**運用向けの一覧・確認方法・未配線領域**は [tasks.md](tasks.md)。**新規タスク／モデル追加の手順と API**は [add-task.md](add-task.md)。
 
 | タスク | 入力 | 教師 | 成果物 | ゲート指標 | MLflow 実験 | 実行 |
 |--------|------|------|--------|------------|-------------|------|

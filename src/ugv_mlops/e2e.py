@@ -42,9 +42,10 @@ def build_e2e_dataset(
         shutil.rmtree(work)
     work.mkdir(parents=True, exist_ok=True)
 
-    cameras, series = _load_e2e_sources(mission_ids=selected_missions or None)
-    if selected_samples:
-        cameras = [c for c in cameras if str(c.get("sample_id")) in selected_samples]
+    cameras, series = _load_e2e_sources(
+        mission_ids=selected_missions or None,
+        sample_ids=list(selected_samples) or None,
+    )
     if not cameras:
         raise RuntimeError("E2E 用のカメラサンプルがありません。先に ROS2 bag か画像を ingest してください。")
     actions = series.get("action") or []
@@ -56,19 +57,22 @@ def build_e2e_dataset(
     used_ids = []
     for cam in cameras:
         t = _parse_ts(cam["ts"])
-        action = _nearest(actions, t, max_dt)
+        # Sim bags restart at t=0. Match controls from the same mission only.
+        mid = str(cam.get("mission_id") or "") or None
+        action = _nearest(actions, t, max_dt, mid)
         if action is None:
             continue
         rec = {
             "sample_id": cam["sample_id"],
+            "mission_id": cam.get("mission_id"),
             "ts": cam["ts"],
             "image": f"images/{cam['sample_id']}.jpg",
             "modality": cam["modality"],
             "action": {"speed": action.get("speed"), "steer": action.get("steer"), "accel": action.get("accel")},
-            "imu": _nearest(series.get("imu") or [], t, 0.5),
-            "gnss": _nearest(series.get("gnss") or [], t, 1.0),
-            "odom": _nearest(series.get("odom") or [], t, 0.5),
-            "lidar": _nearest(series.get("lidar") or [], t, 0.4),
+            "imu": _nearest(series.get("imu") or [], t, 0.5, mid),
+            "gnss": _nearest(series.get("gnss") or [], t, 1.0, mid),
+            "odom": _nearest(series.get("odom") or [], t, 0.5, mid),
+            "lidar": _nearest(series.get("lidar") or [], t, 0.4, mid),
         }
         if rec["action"]["steer"] is None and rec["action"]["speed"] is None:
             continue
@@ -194,45 +198,76 @@ def train_e2e(dataset_version_id: str, stage: str | None = None) -> dict:
     }
 
 
+def _series_mission_clause(mission_ids: list[str], sample_ids: list[str]) -> tuple[str, dict]:
+    """Action/IMU/GNSS files are not the camera sample_ids. Load every mission
+    that is fully selected, plus the mission that owns each picked camera.
+    """
+    from ugv_mlops.dataset import _sql_in
+
+    parts: list[str] = []
+    params: dict = {}
+    if mission_ids:
+        clause, extra = _sql_in("mission_id", mission_ids, "smid")
+        parts.append(clause[5:])
+        params.update(extra)
+    if sample_ids:
+        clause, extra = _sql_in("sample_id", sample_ids, "ssid")
+        parts.append(f"mission_id IN (SELECT mission_id FROM learning_sample WHERE {clause[5:]})")
+        params.update(extra)
+    if not parts:
+        return "", params
+    if len(parts) == 1:
+        return " AND " + parts[0], params
+    return " AND (" + " OR ".join(parts) + ")", params
+
+
 def _load_e2e_sources(
     mission_id: str | None = None,
     mission_ids: list[str] | None = None,
+    sample_ids: list[str] | None = None,
 ) -> tuple[list[dict], dict[str, list[dict]]]:
-    from ugv_mlops.dataset import _normalize_ids, _sql_in
+    from ugv_mlops.dataset import _normalize_ids, _scope_clause
 
     selected = _normalize_ids(mission_ids, mission_id)
-    mission_filter, params = _sql_in("mission_id", selected, "mid")
-    action_mission_filter, action_params = _sql_in("mission_id", selected, "amid")
+    selected_samples = _normalize_ids(sample_ids)
+    camera_scope, camera_params = _scope_clause(
+        selected_samples,
+        selected,
+        sample_col="sample_id",
+        mission_col="mission_id",
+        sample_prefix="csid",
+        mission_prefix="cmid",
+    )
+    series_scope, series_params = _series_mission_clause(selected, selected_samples)
     with connect() as conn:
         cameras = conn.execute(
             text(
                 f"""
-                SELECT sample_id, object_uri, ts, modality
+                SELECT sample_id, mission_id, object_uri, ts, modality
                 FROM learning_sample
                 WHERE modality LIKE 'camera%'
                   AND (declassified = TRUE OR classification = 'UNCLASSIFIED')
                   AND mission_id IN (
                     SELECT mission_id FROM learning_sample
                     WHERE modality IN ('action', 'cmd_vel')
-                    {action_mission_filter}
                   )
-                  {mission_filter}
-                ORDER BY ts, sample_id
+                  {camera_scope}
+                ORDER BY mission_id, ts, sample_id
                 """
             ),
-            {**params, **action_params},
+            camera_params,
         ).mappings().all()
         streams = conn.execute(
             text(
                 f"""
-                SELECT sample_id, object_uri, modality
+                SELECT sample_id, mission_id, object_uri, modality
                 FROM learning_sample
                 WHERE modality IN ('imu', 'gnss', 'odom', 'action', 'cmd_vel', 'lidar')
-                  {mission_filter}
-                ORDER BY created_at
+                  {series_scope}
+                ORDER BY mission_id, created_at
                 """
             ),
-            params,
+            series_params,
         ).mappings().all()
     cameras = [dict(r) for r in cameras]
     series: dict[str, list[dict]] = {}
@@ -248,7 +283,11 @@ def _load_e2e_sources(
             storage.get_file(bucket, key, dest)
         except Exception:
             continue
-        series.setdefault(mod, []).extend(_read_jsonl(dest))
+        mid = str(row.get("mission_id") or "")
+        stamped = _read_jsonl(dest)
+        for item in stamped:
+            item["mission_id"] = mid
+        series.setdefault(mod, []).extend(stamped)
     return cameras, series
 
 
@@ -383,10 +422,18 @@ def _parse_ts(value) -> float:
         return 0.0
 
 
-def _nearest(rows: list[dict], t: float, max_dt: float) -> dict | None:
+def _nearest(
+    rows: list[dict],
+    t: float,
+    max_dt: float,
+    mission_id: str | None = None,
+) -> dict | None:
+    want = str(mission_id).strip() if mission_id else ""
     best = None
     best_dt = max_dt
     for row in rows:
+        if want and str(row.get("mission_id") or "") != want:
+            continue
         dt = abs(_parse_ts(row.get("ts")) - t)
         if dt <= best_dt:
             best = row

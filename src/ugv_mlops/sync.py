@@ -89,7 +89,11 @@ def enqueue_sync(package_id: str, vehicle_id: str) -> dict:
     }
 
 
-def send_chunk(tx_id: str, max_bytes: int = 65536) -> dict:
+DEFAULT_CHUNK_BYTES = 8 * 1024 * 1024
+MAX_CHUNK_BYTES = 8 * 1024 * 1024
+
+
+def send_chunk(tx_id: str, max_bytes: int = DEFAULT_CHUNK_BYTES) -> dict:
     """Copy the next chunk from staging into the vehicle inbox partial file."""
     with connect() as conn:
         tx = conn.execute(

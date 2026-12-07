@@ -14,3 +14,4 @@ export type { TriageItem } from "./TriageBand";
 export { PhaseStrip } from "./PhaseStrip";
 export { EmptyState } from "./EmptyState";
 export { IconWell } from "./IconWell";
+export { ManagePanel } from "./ManagePanel";

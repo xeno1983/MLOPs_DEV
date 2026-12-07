@@ -157,6 +157,7 @@ export type EligibleVersion = {
   reason?: string;
   eligible?: number;
   samples?: number;
+  files_truncated?: boolean;
   files?: EligibleSample[];
 };
 
@@ -347,8 +348,35 @@ export const catalogApi = {
   carlaStatus: () => api<Record<string, unknown>>("/carla/status"),
   carlaBags: () => api<{ bags?: Array<{ relpath: string; size_bytes?: number }> }>("/carla/bags"),
   carlaRecordHint: () => api<Record<string, unknown>>("/carla/record-hint"),
+  jobs: (limit = 40) =>
+    api<
+      Array<{
+        job_id: string;
+        kind: string;
+        status: string;
+        error?: string | null;
+        created_at?: string;
+        finished_at?: string;
+      }>
+    >(`/jobs?limit=${limit}`),
   jobProgress: (jobId: string) => api<JobProgressResponse>(`/jobs/${jobId}/progress`),
   job: (jobId: string) => api<Record<string, unknown>>(`/jobs/${jobId}`),
+  deleteMission: (missionId: string) =>
+    api<Record<string, unknown>>(`/missions/${encodeURIComponent(missionId)}`, { method: "DELETE" }),
+  deleteSample: (sampleId: string) =>
+    api<Record<string, unknown>>(`/samples/${encodeURIComponent(sampleId)}`, { method: "DELETE" }),
+  deleteDataset: (datasetId: string) =>
+    api<Record<string, unknown>>(`/datasets/${encodeURIComponent(datasetId)}`, { method: "DELETE" }),
+  deleteDatasetVersion: (versionId: string) =>
+    api<Record<string, unknown>>(`/datasets/versions/${encodeURIComponent(versionId)}`, {
+      method: "DELETE",
+    }),
+  deleteModel: (modelId: string) =>
+    api<Record<string, unknown>>(`/models/${encodeURIComponent(modelId)}`, { method: "DELETE" }),
+  deleteJob: (jobId: string) =>
+    api<Record<string, unknown>>(`/jobs/${encodeURIComponent(jobId)}`, { method: "DELETE" }),
+  deleteSync: (txId: string) =>
+    api<Record<string, unknown>>(`/sync/${encodeURIComponent(txId)}`, { method: "DELETE" }),
   post: <T = Record<string, unknown>>(path: string, body?: unknown) =>
     api<T>(path, {
       method: "POST",

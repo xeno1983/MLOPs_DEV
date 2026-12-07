@@ -5,6 +5,7 @@ import type { EligibleSample, EligibleVersion } from "@/api/client";
 type Props = {
   versions: EligibleVersion[];
   sampleIds: string[];
+  missionIds: string[];
   onChange: (sampleIds: string[], missionIds: string[]) => void;
   loading?: boolean;
 };
@@ -15,43 +16,51 @@ function fileLabel(file: EligibleSample): string {
   return `${path}${tag}`;
 }
 
-export function DatasetSourceTree({ versions, sampleIds, onChange, loading }: Props) {
+function versionKey(version: EligibleVersion): string {
+  return version.mission_id || version.version_id;
+}
+
+export function DatasetSourceTree({ versions, sampleIds, missionIds, onChange, loading }: Props) {
   const selected = useMemo(() => new Set(sampleIds), [sampleIds]);
+  const full = useMemo(() => new Set(missionIds), [missionIds]);
   const readyVersions = useMemo(() => versions.filter((v) => v.ready !== false), [versions]);
   const [opened, setOpened] = useState<string[]>([]);
 
-  const emit = (nextSamples: Set<string>) => {
-    const ids = [...nextSamples];
-    const missions = new Set<string>();
-    for (const v of versions) {
-      const files = v.files || [];
-      if (files.some((f) => nextSamples.has(f.sample_id))) {
-        missions.add(v.mission_id || v.version_id);
-      }
-    }
-    onChange(ids, [...missions]);
+  const emit = (nextSamples: Set<string>, nextFull: Set<string>) => {
+    onChange([...nextSamples], [...nextFull]);
   };
 
   const toggleVersion = (version: EligibleVersion, checked: boolean) => {
-    const next = new Set(selected);
-    for (const f of version.files || []) {
-      if (checked) next.add(f.sample_id);
-      else next.delete(f.sample_id);
-    }
-    emit(next);
-    if (checked && version.version_id && !opened.includes(version.version_id)) {
-      setOpened((prev) => [...prev, version.version_id]);
+    const id = versionKey(version);
+    const nextSamples = new Set(selected);
+    const nextFull = new Set(full);
+    for (const f of version.files || []) nextSamples.delete(f.sample_id);
+    if (checked) nextFull.add(id);
+    else nextFull.delete(id);
+    emit(nextSamples, nextFull);
+    if (checked && id && !opened.includes(id)) {
+      setOpened((prev) => [...prev, id]);
     }
   };
 
-  const toggleFile = (sampleId: string, missionId: string, checked: boolean) => {
-    const next = new Set(selected);
-    if (checked) next.add(sampleId);
-    else next.delete(sampleId);
-    emit(next);
-    if (checked && missionId && !opened.includes(missionId)) {
-      setOpened((prev) => [...prev, missionId]);
+  const toggleFile = (sampleId: string, version: EligibleVersion, checked: boolean) => {
+    const id = versionKey(version);
+    const files = version.files || [];
+    const nextSamples = new Set(selected);
+    const nextFull = new Set(full);
+    if (nextFull.has(id)) {
+      nextFull.delete(id);
+      for (const f of files) nextSamples.add(f.sample_id);
     }
+    if (checked) nextSamples.add(sampleId);
+    else nextSamples.delete(sampleId);
+    const ids = files.map((f) => f.sample_id);
+    const allListed = ids.length > 0 && ids.every((fid) => nextSamples.has(fid));
+    if (allListed && !version.files_truncated) {
+      nextFull.add(id);
+      for (const fid of ids) nextSamples.delete(fid);
+    }
+    emit(nextSamples, nextFull);
   };
 
   if (loading) {
@@ -73,7 +82,7 @@ export function DatasetSourceTree({ versions, sampleIds, onChange, loading }: Pr
   return (
     <Stack gap="xs">
       <Text size="sm" c="dimmed">
-        上の階層が登録データの版、開くと個別ファイルを選べます
+        版のチェックはその走行データをすべて含めます。開くと個別ファイルだけ選べます。
       </Text>
       <Accordion
         multiple
@@ -89,20 +98,27 @@ export function DatasetSourceTree({ versions, sampleIds, onChange, loading }: Pr
       >
         {readyVersions.map((version) => {
           const files = version.files || [];
-          const ids = files.map((f) => f.sample_id);
-          const picked = ids.filter((id) => selected.has(id)).length;
-          const all = ids.length > 0 && picked === ids.length;
-          const some = picked > 0 && !all;
-          const vid = version.version_id || version.mission_id;
+          const vid = versionKey(version);
+          const isFull = full.has(vid);
+          const picked = isFull ? files.length : files.filter((f) => selected.has(f.sample_id)).length;
+          const some = !isFull && picked > 0;
+          const truncated = Boolean(version.files_truncated);
+          const total = version.eligible ?? files.length;
+          const countLabel = isFull
+            ? truncated
+              ? `版全体 ${total} 件（一覧は ${files.length} 件）`
+              : `ファイル ${files.length}/${files.length || total}`
+            : files.length
+              ? `ファイル ${picked}/${files.length}${truncated ? `（一覧は一部・版全体は ${total} 件）` : ""}`
+              : "ファイル一覧なし（チェックで版全体）";
 
           return (
             <Accordion.Item key={vid} value={vid}>
               <Accordion.Control>
                 <Group gap="sm" wrap="nowrap">
                   <Checkbox
-                    checked={all}
+                    checked={isFull}
                     indeterminate={some}
-                    disabled={!files.length}
                     onClick={(e) => e.stopPropagation()}
                     onChange={(e) => toggleVersion(version, e.currentTarget.checked)}
                     aria-label={`${vid} をすべて選択`}
@@ -112,9 +128,7 @@ export function DatasetSourceTree({ versions, sampleIds, onChange, loading }: Pr
                       {version.label || vid}
                     </Text>
                     <Text size="xs" c="dimmed">
-                      {files.length
-                        ? `ファイル ${picked}/${files.length}`
-                        : version.reason || "ファイルなし"}
+                      {countLabel}
                     </Text>
                   </div>
                 </Group>
@@ -125,10 +139,8 @@ export function DatasetSourceTree({ versions, sampleIds, onChange, loading }: Pr
                     {files.map((file) => (
                       <Checkbox
                         key={file.sample_id}
-                        checked={selected.has(file.sample_id)}
-                        onChange={(e) =>
-                          toggleFile(file.sample_id, vid, e.currentTarget.checked)
-                        }
+                        checked={isFull || selected.has(file.sample_id)}
+                        onChange={(e) => toggleFile(file.sample_id, version, e.currentTarget.checked)}
                         label={
                           <Text size="sm" ff="monospace">
                             {fileLabel(file)}
@@ -139,7 +151,7 @@ export function DatasetSourceTree({ versions, sampleIds, onChange, loading }: Pr
                   </Stack>
                 ) : (
                   <Text size="sm" c="dimmed" pl="md">
-                    この版に選べるファイルがありません
+                    一覧はありません。版にチェックを入れるとその走行データをすべて含めます。
                   </Text>
                 )}
               </Accordion.Panel>
