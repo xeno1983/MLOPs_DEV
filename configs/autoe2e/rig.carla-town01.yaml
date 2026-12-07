@@ -1,0 +1,88 @@
+# CARLA Town01 + Tesla Cybertruck、RGB 6 台 640x360（FOV 90）用の AutoE2E 切出し rig。
+# scripts/_record_town01_drive.py（BagWriter は scripts/carla_offroad_collect.py）で録った bag と対になる。
+#
+# 外部パラメータ: CAMERA_SPECS（CARLA 車両座標 = 左手系、+y が右、yaw は時計回りが正）を
+#   ROS の base_link（x 前・y 左・z 上、yaw は反時計回りが正）に直した値。つまり y と yaw の符号を反転。
+#   convention: body = 「カメラ筐体の向き（x が光軸方向）」で書く。optical にすると rpy=0 は
+#   「光軸が真上」を意味してしまうので使わない。
+# 内部パラメータ: 640x360・水平 FOV 90 度 → fx = fy = 320, cx = 320, cy = 180。
+# tests/test_carla_rig.py が CAMERA_SPECS とこのファイルの一致を検査する。
+#
+# 使い方:
+#   python -m ugv_mlops.cli autoe2e-build --mission-id <id> --rig configs/autoe2e/rig.carla-town01.yaml --no-prepare-pose
+rig_id: carla-town01-cybertruck-6cam
+base_frame: base_link
+cameras:
+  front:
+    topic: /carla/ego_vehicle/rgb/front/image
+    frame: camera_front_link
+    convention: body
+    extrinsic:
+      xyz: [2.5, 0.0, 1.8]
+      rpy: [0.0, 0.0, 0.0]
+    intrinsics: &intrinsics_640x360_fov90
+      fx: 320.0
+      fy: 320.0
+      cx: 320.0
+      cy: 180.0
+      width: 640
+      height: 360
+      distortion: []
+      model: plumb_bob
+  front_left:
+    topic: /carla/ego_vehicle/rgb/front_left/image
+    frame: camera_front_left_link
+    convention: body
+    extrinsic:
+      xyz: [2.2, 0.7, 1.6]
+      rpy: [0.0, 0.0, 0.959931]   # +55 deg（左）
+    intrinsics: *intrinsics_640x360_fov90
+  front_right:
+    topic: /carla/ego_vehicle/rgb/front_right/image
+    frame: camera_front_right_link
+    convention: body
+    extrinsic:
+      xyz: [2.2, -0.7, 1.6]
+      rpy: [0.0, 0.0, -0.959931]  # -55 deg（右）
+    intrinsics: *intrinsics_640x360_fov90
+  rear:
+    topic: /carla/ego_vehicle/rgb/rear/image
+    frame: camera_rear_link
+    convention: body
+    extrinsic:
+      xyz: [-2.4, 0.0, 1.6]
+      rpy: [0.0, 0.0, 3.141593]
+    intrinsics: *intrinsics_640x360_fov90
+  rear_left:
+    topic: /carla/ego_vehicle/rgb/rear_left/image
+    frame: camera_rear_left_link
+    convention: body
+    extrinsic:
+      xyz: [0.4, 1.1, 1.6]
+      rpy: [0.0, 0.0, 1.570796]   # +90 deg（真左）
+    intrinsics: *intrinsics_640x360_fov90
+  rear_right:
+    topic: /carla/ego_vehicle/rgb/rear_right/image
+    frame: camera_rear_right_link
+    convention: body
+    extrinsic:
+      xyz: [0.4, -1.1, 1.6]
+      rpy: [0.0, 0.0, -1.570796]  # -90 deg（真右）
+    intrinsics: *intrinsics_640x360_fov90
+pose:
+  source: odom
+  topic: /carla/ego_vehicle/odometry
+extract:
+  rate_hz: 10.0
+  image_size: 512
+  front_native_size: 1024
+  fill_missing_slots: ''
+  max_sync_ms: 80.0
+  max_pose_gap_s: 0.5
+  use_header_stamp: true
+  undistort: false
+  stop_speed_mps: 0.01
+  max_stop_s: 30.0
+  min_frames: 129   # 切出し側の下限（履歴 64 + 未来 64 + 1）。これより小さくしても無視される
+  max_scene_s: 300.0
+  max_pose_step_m: 5.0

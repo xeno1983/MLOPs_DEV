@@ -2,6 +2,8 @@
 
 一次データは **ROS2 bag** でも **ミッションフォルダ（画像＋センサ JSON）** でも入れられます。`manifest.json` が無ければ ingest が自動生成します。
 
+**どの `task` が学習まで通るか**は [tasks.md](tasks.md)。本書は inbox / ラベル JSON / bag の置き方に絞る。
+
 ## ミッションフォルダ（bag を含む）
 
 ```
@@ -52,7 +54,7 @@ ROS のインストールは不要です（Python の `rosbags`）。トピッ�
 
 | 種別 | 例 | カタログ modality |
 |------|----|-------------------|
-| カメラ | `sensor_msgs/Image`, `CompressedImage` | `camera_front` / `rear` / `left` / `right` |
+| カメラ | `sensor_msgs/Image`, `CompressedImage` | `camera_<位置>`。位置はトピック名から `front` / `front_left` / `front_right` / `rear` / `rear_left` / `rear_right` / `left` / `right`（位置語が無ければ `front`）。同じ位置に別トピックがあれば 2 本目以降は `front_2` …。保存先は `cameras/<位置>/` |
 | IMU | `sensor_msgs/Imu` | `imu` |
 | GNSS | `sensor_msgs/NavSatFix` | `gnss` |
 | オドメトリ | `nav_msgs/Odometry` | `odom` |
@@ -112,6 +114,18 @@ docker compose exec catalog python -m ugv_mlops.cli bag-topics /data/inbox/M-202
 許容時間差は `E2E_ACTION_MAX_DT_SEC`（既定 0.25 秒）。揃うフレームが 8 未満だとデータセット構築は失敗します。
 
 ベースライン学習器は画像統計＋センサを入力とする Ridge です。本番の時系列ネットワークに差し替えるときは `src/ugv_mlops/e2e.py` の `train_e2e` を置き換えてください。
+
+## 公開 rosbag2（CostNav → E2E）
+
+公式 Autoware サンプル bag はプライバシーのため **カメラが無い**。代わりに公開の [CostNav Teleop](https://huggingface.co/datasets/maum-ai/CostNav-Teleop-Dataset)（ROS 2 Jazzy MCAP、前方圧縮画像・LiDAR・IMU・odom・`/cmd_vel`）を短く切って inbox に置きます。人手ラベルは不要で E2E 経路（工程5–6スキップ）が回ります。クリップが短いためゲートは `smoke`（MAE 上限は staging より緩い）。実任務モデルは staging / production を使います。工程定義は [pipeline-stages.md](pipeline-stages.md)。
+
+```powershell
+.\scripts\prepare-av-rosbag.ps1
+# またはポータルの「rosbag2デモ」
+Invoke-RestMethod -Method POST http://localhost:8000/demo-rosbag
+```
+
+inbox は `data/inbox/M-AVBAG-001/`（`metadata.yaml` + `.db3`）。元エピソードは cache `data/cache/av_rosbag/`。任務データではなくパイプライン確認用です。
 
 ## 検出（YOLOX + 公開データセット）
 

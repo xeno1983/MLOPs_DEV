@@ -1,0 +1,43 @@
+%%{init: {'theme': 'base', 'themeVariables': { 'primaryColor': '#172028', 'primaryTextColor': '#e7eef4', 'primaryBorderColor': '#3dd6c6', 'lineColor': '#7eb6ff', 'secondaryColor': '#1a242c', 'tertiaryColor': '#0e1418', 'noteBkgColor': '#1a242c', 'noteTextColor': '#e0b15b', 'actorBkg': '#172028', 'actorBorder': '#3dd6c6', 'actorTextColor': '#e7eef4', 'signalColor': '#e7eef4', 'signalTextColor': '#e7eef4', 'labelBoxBkgColor': '#172028', 'labelTextColor': '#3dd6c6', 'activationBkgColor': '#1a242c', 'sequenceNumberColor': '#0e1418'}}}%%
+sequenceDiagram
+  actor Op as 運用者
+  participant Host as Host/WSL
+  participant API as Catalog
+  participant W as Worker
+  participant S3 as SeaweedFS
+  participant LK as LakeFS
+  participant MF as MLflow
+  participant UGV as 車載 inbox
+
+  Note over Op,Host: 工程1–2 取得
+  Op->>Host: CARLA 録画 / bag 配置
+  Host-->>Op: data/inbox/<mission>
+  Op->>API: POST /carla/import または配置確認
+
+  Note over Op,LK: 工程3–4 取込・確認
+  Op->>API: POST /ingest
+  API->>W: ingest
+  W->>S3: s3://raw
+  W->>LK: commit raw/missions/…
+  W->>API: learning_sample 登録
+  Op->>API: POST /data-qa
+
+  Note over Op,MF: 工程5–8 教師・版・学習
+  opt 知覚のみ
+    Op->>API: annotate / Label Studio
+  end
+  Op->>API: POST /datasets/build
+  API->>W: build_dataset
+  W->>S3: s3://datasets
+  W->>LK: commit datasets/…
+  Op->>API: POST /train
+  API->>W: train（autoe2e は host）
+  W->>MF: run + metrics
+  W->>S3: s3://models
+
+  Note over Op,UGV: 工程9–11 ゲート・配備
+  Op->>API: POST /gate
+  API->>W: evaluate_and_promote
+  Op->>API: POST /packages + /sync
+  W->>S3: s3://packages
+  W->>UGV: chunk → zip + sha256

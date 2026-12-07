@@ -1,0 +1,2984 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>UGV MLOps</title>
+  <style>
+    :root {
+      --bg: #0e1418;
+      --panel: #172028;
+      --line: #2a3a48;
+      --text: #e7eef4;
+      --muted: #93a3b3;
+      --acc: #3dd6c6;
+      --acc2: #7eb6ff;
+      --ok: #5ad27a;
+      --wait: #e0b15b;
+      --empty: #4a5a68;
+      --bad: #f08a8a;
+      --track: #243038;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: "Segoe UI", "Yu Gothic UI", sans-serif;
+      background: var(--bg);
+      color: var(--text);
+    }
+    header {
+      padding: 20px 28px 8px;
+      max-width: 1280px;
+      margin: 0 auto;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 16px;
+      justify-content: space-between;
+      align-items: flex-start;
+    }
+    h1 { margin: 0 0 6px; font-size: 22px; }
+    .sub { margin: 0; color: var(--muted); font-size: 14px; line-height: 1.5; max-width: 640px; }
+    .cost {
+      background: var(--panel);
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      padding: 12px 14px;
+      min-width: 240px;
+      font-size: 13px;
+      line-height: 1.55;
+    }
+    .cost strong { color: var(--ok); }
+    .wrap { max-width: 1280px; margin: 0 auto; padding: 8px 28px 40px; }
+    .tabs {
+      display: flex;
+      gap: 6px;
+      margin: 4px 0 12px;
+    }
+    .tabs button {
+      background: #121a21;
+      color: var(--muted);
+      border: 1px solid var(--line);
+    }
+    .tabs button.on { background: var(--acc); color: #042421; border-color: var(--acc); }
+    .hint {
+      background: #1c2e2c;
+      border: 1px solid #2f5a52;
+      border-radius: 10px;
+      padding: 12px 14px;
+      margin: 0 0 18px;
+      display: flex;
+      gap: 12px;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+    }
+    .hint p { margin: 0; font-size: 14px; }
+    button {
+      background: var(--acc);
+      color: #042421;
+      border: 0;
+      border-radius: 8px;
+      padding: 8px 14px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    button.secondary { background: #2a3a48; color: var(--text); }
+    button:disabled { opacity: 0.55; cursor: wait; }
+    .flow {
+      display: grid;
+      grid-template-columns: repeat(11, minmax(0, 1fr));
+      gap: 6px;
+    }
+    @media (max-width: 1400px) {
+      .flow { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+    }
+    @media (max-width: 900px) {
+      .flow { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    }
+    @media (max-width: 600px) {
+      .flow { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    }
+    .phase-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin: 0 0 8px;
+      font-size: 12px;
+      color: var(--muted);
+    }
+    .phase-row span {
+      border: 1px solid var(--line);
+      border-radius: 999px;
+      padding: 2px 8px;
+      background: #121a21;
+    }
+    .step {
+      background: var(--panel);
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      padding: 10px;
+      cursor: pointer;
+      min-height: 118px;
+    }
+    .step.active { border-color: var(--acc); box-shadow: 0 0 0 1px var(--acc) inset; }
+    .step.next { border-color: var(--wait); }
+    .num { font-size: 11px; color: var(--acc); letter-spacing: 0.06em; }
+    .step h2 { margin: 4px 0 8px; font-size: 13px; font-weight: 650; line-height: 1.35; }
+    .metric { font-size: 20px; font-weight: 700; }
+    .unit { font-size: 11px; color: var(--muted); }
+    .badge {
+      display: inline-block;
+      margin-top: 8px;
+      font-size: 11px;
+      padding: 2px 6px;
+      border-radius: 999px;
+      background: #243038;
+      color: var(--empty);
+    }
+    .badge.ok { background: #1c3a28; color: var(--ok); }
+    .badge.warn { background: #3a2a14; color: var(--wait); }
+    .badge.bad { background: #3a1c1c; color: var(--bad); }
+    .detail, .tools, .card {
+      background: var(--panel);
+      border: 1px solid var(--line);
+      border-radius: 12px;
+      padding: 16px;
+      margin-top: 16px;
+    }
+    .card { margin-top: 0; }
+    .card h3, .detail h3 { margin: 0 0 10px; font-size: 15px; }
+    .detail p { margin: 0 0 8px; color: var(--muted); font-size: 14px; line-height: 1.6; }
+    .tools {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+      gap: 10px;
+    }
+    a.t {
+      color: inherit;
+      text-decoration: none;
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      padding: 10px;
+      background: #121a21;
+    }
+    a.t:hover { border-color: var(--acc2); }
+    a.t b { display: block; margin-bottom: 4px; }
+    a.t span { color: var(--muted); font-size: 12px; }
+    .job { font-size: 13px; color: var(--muted); margin-top: 10px; }
+    .integ {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+      gap: 10px;
+      margin-top: 16px;
+    }
+    .integ article {
+      background: var(--panel);
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      padding: 12px;
+    }
+    .integ h3 { margin: 0 0 6px; font-size: 14px; }
+    .integ p { margin: 0; color: var(--muted); font-size: 12px; line-height: 1.5; }
+    .pill { font-size: 11px; padding: 2px 8px; border-radius: 999px; margin-left: 6px; }
+    .pill.on { background: #1c3a28; color: var(--ok); }
+    .pill.off { background: #3a2a14; color: var(--wait); }
+    .pill.down { background: #3a1c1c; color: var(--bad); }
+    code { color: var(--wait); }
+    .kpis {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+      gap: 8px;
+      margin-bottom: 14px;
+    }
+    .kpi {
+      background: var(--panel);
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      padding: 12px;
+      cursor: pointer;
+    }
+    .kpi:hover { border-color: var(--acc2); }
+    .kpi.go { border-color: var(--wait); }
+    .dash-now {
+      background: #1c2e2c;
+      border: 1px solid #2f5a52;
+      border-radius: 12px;
+      padding: 16px;
+      margin-bottom: 12px;
+      display: grid;
+      grid-template-columns: 1fr auto;
+      gap: 12px;
+      align-items: start;
+    }
+    .dash-now h3 { margin: 0 0 6px; font-size: 13px; color: var(--acc); letter-spacing: 0.04em; }
+    .dash-now p { margin: 0; font-size: 15px; line-height: 1.5; }
+    .dash-now .meta { margin-top: 8px; font-size: 12px; color: var(--muted); }
+    .dash-now .now-actions { display: flex; flex-wrap: wrap; gap: 6px; justify-content: flex-end; }
+    .dash-pipe {
+      display: grid;
+      grid-template-columns: repeat(11, minmax(0, 1fr));
+      gap: 6px;
+      margin-bottom: 12px;
+    }
+    .dash-pipe .step { min-height: 0; padding: 8px; }
+    .dash-pipe .step h2 { font-size: 12px; margin: 2px 0 6px; }
+    .dash-pipe .metric { font-size: 16px; }
+    .dash-pipe .badge { margin-top: 4px; }
+    @media (max-width: 1100px) {
+      .dash-pipe { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+      .dash-now { grid-template-columns: 1fr; }
+    }
+    .feed-item {
+      display: grid;
+      grid-template-columns: 64px 72px 1fr;
+      gap: 8px;
+      padding: 8px 0;
+      border-bottom: 1px solid var(--line);
+      font-size: 12px;
+      align-items: start;
+    }
+    .feed-item .when { color: var(--muted); }
+    .feed-item .kind { color: var(--acc2); }
+    .alert {
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      padding: 10px;
+      margin-bottom: 8px;
+      background: #121a21;
+      cursor: pointer;
+    }
+    .alert.bad { border-color: #5a2a2a; }
+    .alert.warn { border-color: #5a4a20; }
+    .alert h4 { margin: 0 0 4px; font-size: 13px; }
+    .alert p { margin: 0; font-size: 12px; color: var(--muted); }
+    details.more {
+      background: var(--panel);
+      border: 1px solid var(--line);
+      border-radius: 12px;
+      padding: 12px 16px 16px;
+      margin-top: 12px;
+    }
+    details.more > summary {
+      cursor: pointer;
+      font-size: 14px;
+      font-weight: 650;
+      color: var(--muted);
+    }
+    details.more[open] > summary { margin-bottom: 12px; color: var(--text); }
+    .health span { cursor: default; }
+    .health span.off { opacity: 0.55; }
+    .health a.chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      color: inherit;
+      text-decoration: none;
+      border: 1px solid var(--line);
+      border-radius: 999px;
+      padding: 3px 9px;
+      margin: 0 6px 6px 0;
+      background: #121a21;
+      font-size: 12px;
+    }
+    .health a.chip:hover { border-color: var(--acc2); }
+    .health a.chip.off { opacity: 0.55; }
+    .oss-strip {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin: 0 0 14px;
+      padding: 10px 12px;
+      background: var(--panel);
+      border: 1px solid var(--line);
+      border-radius: 12px;
+      align-items: center;
+    }
+    .oss-strip .oss-label {
+      font-size: 12px;
+      color: var(--muted);
+      margin-right: 4px;
+      white-space: nowrap;
+    }
+    a.oss-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      color: inherit;
+      text-decoration: none;
+      border: 1px solid var(--line);
+      border-radius: 999px;
+      padding: 5px 10px;
+      background: #121a21;
+      font-size: 12px;
+      line-height: 1.2;
+    }
+    a.oss-chip:hover { border-color: var(--acc2); }
+    a.oss-chip .dot { width: 7px; height: 7px; border-radius: 50%; flex: 0 0 auto; }
+    a.oss-chip .why { color: var(--muted); font-size: 11px; }
+    a.oss-chip.down { opacity: 0.72; }
+    a.oss-chip.noui { cursor: default; border-style: dashed; }
+    .integ article .oss-open {
+      display: inline-block;
+      margin-top: 8px;
+      font-size: 12px;
+    }
+    .tools-head {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      align-items: baseline;
+      justify-content: space-between;
+      margin: 22px 0 8px;
+    }
+    .tools-head h2 { font-size: 16px; margin: 0; }
+    .tools-head p { margin: 0; color: var(--muted); font-size: 13px; }
+    .kpi .n { font-size: 24px; font-weight: 700; line-height: 1.1; }
+    .kpi .l { margin-top: 4px; font-size: 12px; color: var(--muted); }
+    .kpi.warn .n { color: var(--wait); }
+    .kpi.bad .n { color: var(--bad); }
+    .grid2 {
+      display: grid;
+      grid-template-columns: 1fr 1fr 1fr;
+      gap: 12px;
+      margin-bottom: 12px;
+    }
+    .grid2b {
+      display: grid;
+      grid-template-columns: 1.2fr 1fr;
+      gap: 12px;
+      margin-bottom: 12px;
+    }
+    @media (max-width: 980px) {
+      .grid2, .grid2b { grid-template-columns: 1fr; }
+    }
+    .bar-row {
+      display: grid;
+      grid-template-columns: 92px 1fr 48px;
+      gap: 8px;
+      align-items: center;
+      margin: 6px 0;
+      font-size: 12px;
+    }
+    .bar-lab { color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .bar-track { height: 8px; background: var(--track); border-radius: 99px; overflow: hidden; }
+    .bar-track i { display: block; height: 100%; background: var(--acc); }
+    .bar-n { text-align: right; font-variant-numeric: tabular-nums; }
+    table { width: 100%; border-collapse: collapse; font-size: 12px; }
+    th, td { text-align: left; padding: 6px 6px; border-bottom: 1px solid var(--line); vertical-align: top; }
+    th { color: var(--muted); font-weight: 600; }
+    td.mono { font-family: ui-monospace, Consolas, monospace; font-size: 11px; }
+    .muted { color: var(--muted); }
+    .spark { width: 100%; height: 72px; display: block; }
+    .health {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-bottom: 14px;
+    }
+    .health span {
+      font-size: 11px;
+      border: 1px solid var(--line);
+      border-radius: 999px;
+      padding: 3px 8px;
+      background: #121a21;
+    }
+    .stamp { color: var(--muted); font-size: 12px; margin: 0 0 10px; }
+    .err { color: var(--bad); }
+    .hidden { display: none; }
+    .form-grid { display: grid; gap: 8px; }
+    .form-grid label { display: block; font-size: 12px; color: var(--muted); }
+    .form-grid input, .form-grid select, .form-grid textarea {
+      width: 100%;
+      margin-top: 4px;
+      background: #121a21;
+      color: var(--text);
+      border: 1px solid var(--line);
+      border-radius: 6px;
+      padding: 7px 8px;
+      font: inherit;
+    }
+    .form-grid textarea { min-height: 72px; resize: vertical; }
+    .detail .form-grid { margin-top: 12px; max-width: 560px; }
+    .detail .form-grid button { margin-top: 4px; justify-self: start; }
+    .detail a.ext { color: var(--acc2); }
+    .form-row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    .issue-item {
+      padding: 10px 8px;
+      border-bottom: 1px solid var(--line);
+      cursor: pointer;
+    }
+    .issue-item:hover { background: #121a21; }
+    .issue-item.on { box-shadow: inset 3px 0 0 var(--acc); background: #121a21; }
+    .issue-item .ttl { font-size: 13px; font-weight: 650; }
+    .issue-meta { font-size: 11px; color: var(--muted); margin-top: 4px; }
+    .sev-critical { color: var(--bad); font-weight: 700; }
+    .sev-high { color: #f0b08a; }
+    .sev-medium { color: var(--wait); }
+    .sev-low { color: var(--muted); }
+    .timeline { list-style: none; margin: 10px 0 0; padding: 0; }
+    .timeline li {
+      border-left: 2px solid var(--line);
+      padding: 0 0 12px 12px;
+      font-size: 12px;
+      color: var(--muted);
+    }
+    .timeline li strong { color: var(--text); }
+    .actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+    .filters { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 10px; }
+    .filters button { padding: 5px 10px; font-size: 12px; }
+    .filters button.on { background: var(--acc); color: #042421; }
+    .thumbs {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(132px, 1fr));
+      gap: 8px;
+    }
+    .thumbs figure { margin: 0; }
+    .thumbs img {
+      width: 100%;
+      height: 96px;
+      object-fit: cover;
+      border-radius: 6px;
+      background: #121a21;
+      display: block;
+    }
+    .thumbs figcaption { font-size: 11px; color: var(--muted); margin-top: 4px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .viz {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 12px;
+      margin-top: 12px;
+    }
+    @media (max-width: 900px) { .viz { grid-template-columns: 1fr; } }
+    canvas.plot {
+      width: 100%;
+      height: 240px;
+      background: #121a21;
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      display: block;
+    }
+    .mission-list { display: grid; gap: 6px; max-height: 420px; overflow: auto; }
+    .mission-list button {
+      display: block;
+      width: 100%;
+      text-align: left;
+      background: #121a21;
+      color: var(--text);
+      font-weight: 600;
+      padding: 8px 10px;
+    }
+    .mission-list button.on { outline: 1px solid var(--acc); }
+    .mission-list button span { display: block; font-size: 11px; color: var(--muted); font-weight: 400; margin-top: 2px; }
+    .chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0; }
+    .chips i {
+      font-style: normal;
+      font-size: 11px;
+      border: 1px solid var(--line);
+      border-radius: 999px;
+      padding: 2px 8px;
+      background: #121a21;
+    }
+    .host-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      border: 1px solid var(--line);
+      border-radius: 999px;
+      padding: 4px 10px;
+      font-size: 12px;
+      background: #121a21;
+      color: var(--muted);
+      white-space: nowrap;
+    }
+    .host-badge.on { border-color: #2f5a52; color: var(--ok); }
+    .host-badge.off { border-color: #5a2f2f; color: var(--bad); }
+    .host-badge.warn { border-color: #5a4a2f; color: var(--wait); }
+    .result-panel {
+      background: var(--panel);
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      padding: 12px 14px;
+      margin: 10px 0 0;
+      font-size: 13px;
+      line-height: 1.5;
+    }
+    .result-panel h4 { margin: 0 0 6px; font-size: 13px; color: var(--acc); }
+    .result-panel.bad { border-color: #5a2f2f; background: #241818; }
+    .result-panel.warn { border-color: #5a4a2f; background: #241f14; }
+    .result-panel .actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+    .result-panel pre {
+      margin: 8px 0 0;
+      white-space: pre-wrap;
+      word-break: break-word;
+      font-size: 12px;
+      color: var(--muted);
+      max-height: 160px;
+      overflow: auto;
+    }
+    .data-actions { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0 0; }
+    .skip-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin: 8px 0 0;
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div>
+      <h1>UGV MLOps</h1>
+    </div>
+    <div style="display:flex;flex-direction:column;gap:8px;align-items:flex-end">
+      <div class="host-badge off" id="host-badge" title="AutoE2E / CARLA host ジョブ用">GPU host worker …</div>
+    </div>
+  </header>
+  <div class="wrap">
+    <div class="tabs">
+      <button id="tab-dash" class="on" type="button">ダッシュボード</button>
+      <button id="tab-data" type="button">データ</button>
+      <button id="tab-flow" type="button">11工程フロー</button>
+      <button id="tab-iss" type="button">課題</button>
+      <a class="tab-link" href="/react/" style="display:inline-flex;align-items:center;padding:8px 12px;margin-left:4px;border:1px solid var(--line);border-radius:8px;color:var(--acc2);text-decoration:none;font-size:13px;background:#121a21">新UIプレビュー</a>
+    </div>
+    <div class="hint">
+      <p id="hint">読み込み中…</p>
+      <div>
+        <button id="demo" type="button">知覚デモを一巡させる</button>
+        <button id="demo-e2e" class="secondary" type="button">E2Eデモ</button>
+        <button id="demo-yolox" class="secondary" type="button">YOLOXデモ</button>
+        <button id="demo-rosbag" class="secondary" type="button">rosbag2デモ</button>
+        <button id="refresh" class="secondary" type="button">更新</button>
+      </div>
+    </div>
+    <div class="oss-strip" id="oss-strip" aria-label="OSS ツール導線">
+      <span class="oss-label">OSS</span>
+      <span class="muted" style="font-size:12px">読み込み中…</span>
+    </div>
+
+    <div id="view-dash">
+      <div class="dash-now" id="dash-now"></div>
+      <div class="dash-pipe" id="dash-pipe"></div>
+      <div class="kpis" id="kpis"></div>
+      <div class="grid2b">
+        <section class="card">
+          <h3>最近の動き</h3>
+          <div id="feed"></div>
+        </section>
+        <section class="card">
+          <h3>注意</h3>
+          <div id="alerts"></div>
+          <h3 style="margin:16px 0 8px;font-size:14px">ツール</h3>
+          <div class="health" id="health"></div>
+        </section>
+      </div>
+      <details class="more" id="dash-more">
+        <summary>内訳と一覧（センサ・ミッション・データセット）</summary>
+        <p class="stamp" id="dash-stamp"></p>
+        <div class="grid2">
+          <section>
+            <h3>センサ内訳</h3>
+            <div id="mod-bars"></div>
+          </section>
+          <section>
+            <h3>取込の推移（日）</h3>
+            <svg class="spark" id="spark" viewBox="0 0 280 72" preserveAspectRatio="none"></svg>
+            <div id="class-bars"></div>
+          </section>
+          <section>
+            <h3>ジョブ / モデル / 同期</h3>
+            <div id="status-bars"></div>
+          </section>
+        </div>
+        <div class="grid2b" style="margin-top:12px">
+          <section>
+            <h3>学習ラン</h3>
+            <div id="runs-table"></div>
+          </section>
+          <section>
+            <h3>モデル</h3>
+            <div id="models-table"></div>
+          </section>
+        </div>
+        <div class="grid2b">
+          <section>
+            <h3>最近のジョブ</h3>
+            <div id="jobs-table"></div>
+          </section>
+          <section>
+            <h3>ミッション</h3>
+            <div id="missions-table"></div>
+          </section>
+        </div>
+        <div class="grid2b">
+          <section>
+            <h3>データセット</h3>
+            <div id="datasets-table"></div>
+          </section>
+          <section>
+            <h3>取込セッション</h3>
+            <div id="ingests-table"></div>
+          </section>
+        </div>
+        <section>
+          <h3>モデル課題（最近）</h3>
+          <div id="issues-table"></div>
+        </section>
+      </details>
+    </div>
+
+    <div id="view-data" class="hidden">
+      <div class="grid2b">
+        <section class="card">
+          <h3>撮りためたミッション</h3>
+          <p class="muted">取込済みの bag / 画像の中身です。選ぶとカメラ・操作・LiDAR を表示します。</p>
+          <div class="mission-list" id="data-missions"></div>
+        </section>
+        <section class="card">
+          <h3 id="data-title">中身</h3>
+          <p class="muted" id="data-meta">左からミッションを選んでください。</p>
+          <div class="chips" id="data-mods"></div>
+          <div id="data-topics"></div>
+          <div class="data-actions" id="data-actions"></div>
+        </section>
+      </div>
+      <section class="card" style="margin-top:12px">
+        <h3>カメラ</h3>
+        <div class="thumbs" id="data-thumbs"></div>
+      </section>
+      <div class="viz">
+        <section class="card">
+          <h3>操作・センサ時系列</h3>
+          <canvas id="data-chart" class="plot" width="720" height="240"></canvas>
+        </section>
+        <section class="card">
+          <h3>LiDAR（上から見た点群）</h3>
+          <canvas id="data-lidar" class="plot" width="720" height="240"></canvas>
+        </section>
+      </div>
+    </div>
+
+    <div id="view-flow" class="hidden">
+      <div class="phase-row" id="phase-row"></div>
+      <div class="flow" id="flow"></div>
+      <section class="detail" id="detail"></section>
+      <p class="job" id="job"></p>
+      <div class="result-panel hidden" id="result-panel"></div>
+      <div class="tools-head">
+        <h2>ツール連動</h2>
+        <p>起動だけでなく Catalog とのデータ連動を示します。UI がある OSS は別タブで開きます。</p>
+      </div>
+      <div class="integ" id="integ"></div>
+      <div class="tools-head">
+        <h2>OSS を開く</h2>
+        <p>専門画面は OSS 本体。このポータルは工程誘導ハブです。</p>
+      </div>
+      <section class="tools" id="tools-core"></section>
+      <p class="stamp">SALT は WSL GUI。オブジェクトは SeaweedFS、データ版は LakeFS。拡張は <code>--profile full</code>。</p>
+      <section class="tools" id="tools-full"></section>
+    </div>
+
+    <div id="view-issues" class="hidden">
+      <p class="stamp" id="iss-counts">読み込み中…</p>
+      <div class="grid2b">
+        <section class="card">
+          <h3>新規課題（デプロイ済みモデル）</h3>
+          <form id="iss-form" class="form-grid">
+            <label>モデル
+              <select id="iss-model" required></select>
+            </label>
+            <label>タイトル
+              <input id="iss-title" required maxlength="200" placeholder="例: 夜間の歩行者見逃し" />
+            </label>
+            <div class="form-row">
+              <label>重要度
+                <select id="iss-sev">
+                  <option value="low">低</option>
+                  <option value="medium" selected>中</option>
+                  <option value="high">高</option>
+                  <option value="critical">重大</option>
+                </select>
+              </label>
+              <label>種別
+                <select id="iss-cat">
+                  <option value="false_positive">誤検出</option>
+                  <option value="false_negative">見逃し</option>
+                  <option value="drift">ドリフト</option>
+                  <option value="latency">遅延</option>
+                  <option value="safety">安全</option>
+                  <option value="packaging">梱包</option>
+                  <option value="sync">同期</option>
+                  <option value="other" selected>その他</option>
+                </select>
+              </label>
+            </div>
+            <div class="form-row">
+              <label>車両 ID
+                <input id="iss-vehicle" placeholder="UGV-01" />
+              </label>
+              <label>担当
+                <input id="iss-assignee" placeholder="任意" />
+              </label>
+            </div>
+            <label>内容
+              <textarea id="iss-desc" placeholder="再現条件、期待動作、関連サンプル ID など"></textarea>
+            </label>
+            <button type="submit">課題を起票</button>
+          </form>
+        </section>
+        <section class="card">
+          <h3>一覧</h3>
+          <div class="filters" id="iss-filters"></div>
+          <div id="issue-list"></div>
+        </section>
+      </div>
+      <section class="card" style="margin-top:12px">
+        <h3>詳細と解決まで</h3>
+        <div id="issue-detail"><p class="muted">左の一覧から課題を選ぶと、状態遷移とタイムラインが出ます。</p></div>
+      </section>
+    </div>
+  </div>
+  <script>
+    // Phase0: single registry for OSS deep-links + status chips (host-facing URLs).
+    const OSS_HUB = [
+      { key: "catalog", name: "Catalog API", url: "http://127.0.0.1:8000/docs", blurb: "ジョブとメタデータの中枢", role: "上級者向け仕様", steps: [], core: true, ui: true },
+      { key: "mlflow", name: "MLflow", url: "http://127.0.0.1:5000", blurb: "学習指標・実験・モデル", role: "工程8・9で実験を見る", steps: ["train", "gate"], core: true, ui: true },
+      { key: "lakefs", name: "LakeFS", url: "http://127.0.0.1:8001", blurb: "データ版（Git 風）", role: "データセット版を確認", steps: ["ingest", "dataset"], core: true, ui: true },
+      { key: "labelstudio", name: "Label Studio", url: "http://127.0.0.1:8081", blurb: "画像クラス / bbox", role: "工程5でラベル付け", steps: ["annotate"], core: true, ui: true },
+      { key: "seaweed", name: "SeaweedFS S3", url: "http://127.0.0.1:9000", blurb: "bag・センサ・データセット", role: "コンソールなし（S3 API）", steps: [], core: true, ui: false },
+      { key: "xtreme1", name: "Xtreme1", url: "http://127.0.0.1:8190", blurb: "カメラと点群の確認", role: "工程6の確認（任意）", steps: ["label_review"], core: false, ui: true },
+      { key: "gitea", name: "Gitea", url: "http://127.0.0.1:3000", blurb: "学習コード", role: "コード保管（full）", steps: [], core: false, profile: "full", ui: true },
+      { key: "grafana", name: "Grafana", url: "http://127.0.0.1:3001", blurb: "監視ダッシュボード", role: "ホスト/コンテナ監視（full）", steps: [], core: false, profile: "full", ui: true },
+      { key: "prometheus", name: "Prometheus", url: "http://127.0.0.1:9090", blurb: "メトリクス", role: "スクレイプ確認（full）", steps: [], core: false, profile: "full", ui: true },
+    ];
+    const OSS_BY_KEY = Object.fromEntries(OSS_HUB.map((t) => [t.key, t]));
+    const LINKS = {
+      sim_generate: null,
+      collect: null,
+      ingest: OSS_BY_KEY.lakefs.url,
+      data_qa: null,
+      annotate: OSS_BY_KEY.labelstudio.url,
+      label_review: OSS_BY_KEY.xtreme1.url,
+      dataset: OSS_BY_KEY.lakefs.url,
+      train: OSS_BY_KEY.mlflow.url,
+      gate: OSS_BY_KEY.mlflow.url,
+      lighten: null,
+      package_sync: null,
+    };
+    const INTEG_NAMES = {
+      catalog: "Catalog",
+      postgres: "PostgreSQL",
+      seaweed: "SeaweedFS",
+      mlflow: "MLflow",
+      labelstudio: "Label Studio",
+      lakefs: "LakeFS",
+      salt: "SALT",
+      xtreme1: "Xtreme1",
+      gitea: "Gitea",
+      grafana: "Grafana",
+      prometheus: "Prometheus",
+    };
+    const CORE_TOOLS = ["catalog", "postgres", "seaweed", "mlflow", "labelstudio", "lakefs"];
+    const TASK_META = {
+      obstacle_cls: { id: "ds-obstacle-01", name: "obstacle v1" },
+      detection: { id: "ds-detect-01", name: "detection v1" },
+      e2e: { id: "ds-e2e-01", name: "e2e v1" },
+      autoe2e: { id: "ds-autoe2e-01", name: "autoe2e v1" },
+    };
+    const PACKABLE = { staging: 1, canary: 1, production: 1 };
+    const ANNOTATE_TOOL_META = {
+      labelstudio: { kind: "camera", url: OSS_BY_KEY.labelstudio.url, go: "Label Studio に投入" },
+      salt: { kind: "lidar", url: "", go: "SALT 用に点群を出す" },
+      xtreme1: { kind: "both", url: OSS_BY_KEY.xtreme1.url, go: "Xtreme1 用に画像と点群を出す" },
+    };
+
+    function ossStatus(info) {
+      if (!info || !info.ok) return { label: "停止", color: "var(--bad)", cls: "down" };
+      if (info.wired) return { label: "連動", color: "var(--ok)", cls: "" };
+      return { label: "起動", color: "var(--wait)", cls: "" };
+    }
+
+    function integrationsMap() {
+      return (dash && dash.integrations) || (data && data.integrations) || {};
+    }
+
+    function renderOssStrip() {
+      const box = document.getElementById("oss-strip");
+      if (!box) return;
+      const integ = integrationsMap();
+      const chips = OSS_HUB.filter((t) => t.ui || t.key === "seaweed").map((t) => {
+        const info = integ[t.key] || {};
+        const isCore = t.core;
+        if (!isCore && !info.ok && t.profile === "full") {
+          // still show optional OSS so operators know the URL even when profile is down
+        }
+        const st = ossStatus(info);
+        const title = esc((info.detail || t.blurb) + " · " + t.role);
+        if (!t.ui) {
+          return '<span class="oss-chip noui ' + st.cls + '" title="' + title + '">' +
+            '<span class="dot" style="background:' + st.color + '"></span>' +
+            "<b>" + esc(t.name) + "</b>" +
+            '<span class="why">' + esc(st.label) + " · UIなし</span></span>";
+        }
+        return '<a class="oss-chip ' + st.cls + '" href="' + esc(t.url) + '" target="_blank" rel="noreferrer" title="' + title + '">' +
+          '<span class="dot" style="background:' + st.color + '"></span>' +
+          "<b>" + esc(t.name) + "</b>" +
+          '<span class="why">' + esc(st.label) + " · " + esc(t.role) + "</span></a>";
+      });
+      box.innerHTML = '<span class="oss-label">OSS</span>' + chips.join("");
+    }
+
+    function renderOssToolCards() {
+      const core = document.getElementById("tools-core");
+      const full = document.getElementById("tools-full");
+      if (!core || !full) return;
+      const integ = integrationsMap();
+      const card = (t) => {
+        const st = ossStatus(integ[t.key]);
+        const body = "<b>" + esc(t.name) + "</b><span>" + esc(t.blurb) + " — " + esc(t.role) +
+          "（" + esc(st.label) + "）</span>";
+        if (!t.ui) {
+          return '<div class="t" title="' + esc(t.url) + '">' + body + "</div>";
+        }
+        return '<a class="t" href="' + esc(t.url) + '" target="_blank" rel="noreferrer">' + body + "</a>";
+      };
+      core.innerHTML = OSS_HUB.filter((t) => t.core || t.key === "xtreme1").map(card).join("");
+      full.innerHTML = OSS_HUB.filter((t) => t.profile === "full").map(card).join("");
+    }
+    let selected = null;
+    let lastResult = {};
+    let lastCatalogCall = null;
+    let dataMissions = [];
+    let selectedMission = null;
+    let previewLoadedFor = null;
+    let data = null;
+    let dash = null;
+    let view = "dash";
+    let issues = { issues: [], counts: {} };
+    let deployed = [];
+    let selectedIssueId = null;
+    let selectedIssue = null;
+    let issueFilter = "active";
+    const CAT_JA = {
+      false_positive: "誤検出",
+      false_negative: "見逃し",
+      drift: "ドリフト",
+      latency: "遅延",
+      safety: "安全",
+      packaging: "梱包",
+      sync: "同期",
+      other: "その他",
+    };
+    const ST_JA = {
+      open: "未着手",
+      in_progress: "対応中",
+      resolved: "解決",
+      wont_fix: "対応しない",
+      duplicate: "重複",
+    };
+    const SEV_JA = { low: "低", medium: "中", high: "高", critical: "重大" };
+
+    function esc(s) {
+      return String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+    }
+    function fmt(n) {
+      if (n == null || n === "") return "0";
+      const x = Number(n);
+      return Number.isFinite(x) ? x.toLocaleString("ja-JP") : String(n);
+    }
+    function when(ts) {
+      if (!ts) return "—";
+      const d = new Date(ts);
+      if (Number.isNaN(d.getTime())) return String(ts).replace("T", " ").slice(0, 16);
+      return d.toLocaleString("ja-JP", { month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit" });
+    }
+    function metricLine(m) {
+      if (!m || typeof m !== "object") return "—";
+      if (m.ade_6p4s_m != null || m.ade != null) {
+        const ade = Number(m.ade_6p4s_m != null ? m.ade_6p4s_m : m.ade);
+        const fde = m.fde_6p4s_m != null ? Number(m.fde_6p4s_m) : (m.fde != null ? Number(m.fde) : null);
+        return "ADE " + ade.toFixed(3) + (fde != null ? " / FDE " + fde.toFixed(3) : "");
+      }
+      if (m.map50 != null) {
+        return "mAP50 " + Number(m.map50).toFixed(3);
+      }
+      if (m.mae_steer != null) {
+        return "steer " + Number(m.mae_steer).toFixed(3) + " / speed " + Number(m.mae_speed ?? 0).toFixed(3);
+      }
+      if (m.accuracy != null) {
+        const acc = (Number(m.accuracy) * 100).toFixed(1) + "%";
+        return m.false_positive_rate != null ? acc + " / FPR " + Number(m.false_positive_rate).toFixed(3) : acc;
+      }
+      return "—";
+    }
+    function paintHostBadge(host) {
+      const el = document.getElementById("host-badge");
+      if (!el) return;
+      const h = host || {};
+      const queued = Number(h.queued_host_jobs || 0);
+      const running = Number(h.running_host_jobs || 0);
+      el.className = "host-badge " + (h.alive ? (queued > 0 ? "warn" : "on") : "off");
+      el.title = h.detail || "";
+      el.textContent = h.alive
+        ? ("GPU host worker 稼働" + (running ? " · 実行 " + running : "") + (queued ? " · 待ち " + queued : ""))
+        : ("GPU host worker 停止" + (queued ? " · 待ち " + queued : ""));
+    }
+    function parseJobResult(raw) {
+      if (!raw) return null;
+      if (typeof raw === "object") return raw;
+      try { return JSON.parse(raw); } catch { return null; }
+    }
+    function showResultPanel(job, label) {
+      const box = document.getElementById("result-panel");
+      if (!box) return;
+      const res = parseJobResult(job && job.result_json);
+      const failed = job && (job.status === "failed" || job.status === "timeout");
+      const warnings = (res && res.warnings) || [];
+      const errors = (res && res.errors) || [];
+      const paths = (res && res.paths) || null;
+      const nextText = res && (res.next || res.hint);
+      const reasons = (res && (res.reasons || (res.autoe2e && res.autoe2e.reasons))) || [];
+      if (!failed && !warnings.length && !paths && !nextText && !(res && res.autoe2e) && !job) {
+        box.className = "result-panel hidden";
+        box.innerHTML = "";
+        return;
+      }
+      box.className = "result-panel" + (failed ? " bad" : (warnings.length ? " warn" : ""));
+      let body = "<h4>" + esc(label || "実行結果") + " · " + esc((job && job.status) || "—") + "</h4>";
+      if (failed && job && job.error) body += "<p>" + esc(job.error) + "</p>";
+      if (paths) {
+        body += "<p>経路: 知覚=" + (paths.perception ? "可" : "不可")
+          + " / E2E=" + (paths.e2e ? "可" : "不可")
+          + " / AutoE2E=" + (paths.autoe2e ? "可" : "不可") + "</p>";
+      }
+      if (res && res.autoe2e) {
+        body += "<p>AutoE2E: " + (res.autoe2e.ready ? "ready" : "不可")
+          + (reasons.length ? " — " + esc(reasons.join("; ")) : "") + "</p>";
+      }
+      if (warnings.length) body += "<p>注意: " + esc(warnings.join("; ")) + "</p>";
+      if (errors.length) body += "<p>エラー: " + esc(errors.join("; ")) + "</p>";
+      if (nextText) body += "<p>次: " + esc(typeof nextText === "string" ? nextText : JSON.stringify(nextText)) + "</p>";
+      if (res && res.mlflow_ok === false) body += "<p>MLflow 未接続（Catalog のみ記録）</p>";
+      body += '<div class="actions">';
+      if (failed && lastCatalogCall) {
+        body += '<button type="button" id="act-retry">同じ入力で再実行</button>';
+      }
+      if (paths && paths.autoe2e) {
+        body += '<button type="button" class="secondary" id="act-goto-dataset">工程7（AutoE2E）へ</button>';
+      } else if (paths && paths.e2e) {
+        body += '<button type="button" class="secondary" id="act-goto-dataset">工程7（E2E）へ</button>';
+      } else if (paths && paths.perception) {
+        body += '<button type="button" class="secondary" id="act-goto-annotate">工程5（ラベル）へ</button>';
+      }
+      if (res && res.mission_id) {
+        body += '<button type="button" class="secondary" id="act-goto-data">データタブで見る</button>';
+      }
+      body += "</div>";
+      if (failed && job && job.error) {
+        body += "<details><summary>詳細</summary><pre>" + esc(job.error) +
+          (res ? "\n" + esc(JSON.stringify(res, null, 2)).slice(0, 2000) : "") + "</pre></details>";
+      }
+      box.innerHTML = body;
+      const retry = document.getElementById("act-retry");
+      if (retry) {
+        retry.onclick = async () => {
+          const c = lastCatalogCall;
+          if (!c) return;
+          try {
+            await runCatalog(c.path, c.body, c.label, retry, "同じ入力で再実行", c.tries, c.stepId);
+          } catch (_) {}
+        };
+      }
+      const goDs = document.getElementById("act-goto-dataset");
+      if (goDs) goDs.onclick = () => { selected = "dataset"; view = "flow"; render(); };
+      const goAn = document.getElementById("act-goto-annotate");
+      if (goAn) goAn.onclick = () => { selected = "annotate"; view = "flow"; render(); };
+      const goData = document.getElementById("act-goto-data");
+      if (goData) goData.onclick = () => {
+        if (res && res.mission_id) {
+          selectedMission = res.mission_id;
+          previewLoadedFor = null;
+          lastResult.mission_id = res.mission_id;
+        }
+        view = "data";
+        render();
+      };
+    }
+    function statusBadge(st) {
+      const s = String(st || "");
+      const cls = ["completed", "acked", "staging", "production", "canary", "resolved"].includes(s)
+        ? "ok"
+        : ["failed", "rejected", "rolled_back", "wont_fix"].includes(s)
+          ? "bad"
+          : ["running", "queued", "pending", "sending", "open", "in_progress"].includes(s)
+            ? "warn"
+            : "";
+      return '<span class="badge ' + cls + '">' + esc(s || "—") + "</span>";
+    }
+    function bars(items, labelKey, valueKey) {
+      if (!items || !items.length) return '<p class="muted">データなし</p>';
+      const max = Math.max(1, ...items.map((i) => Number(i[valueKey] || 0)));
+      return items.map((i) => {
+        const n = Number(i[valueKey] || 0);
+        const pct = Math.round((n / max) * 100);
+        return (
+          '<div class="bar-row"><span class="bar-lab" title="' + esc(i[labelKey]) + '">' + esc(i[labelKey]) +
+          '</span><span class="bar-track"><i style="width:' + pct + '%"></i></span><span class="bar-n">' +
+          fmt(n) + "</span></div>"
+        );
+      }).join("");
+    }
+    function table(headers, rows) {
+      if (!rows.length) return '<p class="muted">まだありません</p>';
+      return (
+        "<table><thead><tr>" + headers.map((h) => "<th>" + h + "</th>").join("") +
+        "</tr></thead><tbody>" + rows.join("") + "</tbody></table>"
+      );
+    }
+    function spark(days) {
+      const svg = document.getElementById("spark");
+      if (!days || !days.length) {
+        svg.innerHTML = '<text x="8" y="40" fill="#93a3b3" font-size="12">日次の取込はまだありません</text>';
+        return;
+      }
+      const vals = days.map((d) => Number(d.n || 0));
+      const max = Math.max(1, ...vals);
+      const w = 280, h = 72, p = 8;
+      const n = Math.max(vals.length, 2);
+      const step = (w - p * 2) / (n - 1);
+      const pts = vals.map((v, i) => {
+        const x = p + i * step;
+        const y = h - p - (v / max) * (h - p * 2);
+        return { x, y, v };
+      });
+      svg.innerHTML =
+        '<polyline fill="none" stroke="#3dd6c6" stroke-width="2" points="' +
+        pts.map((p0) => p0.x.toFixed(1) + "," + p0.y.toFixed(1)).join(" ") + '" />' +
+        pts.map((p0) =>
+          '<circle cx="' + p0.x.toFixed(1) + '" cy="' + p0.y.toFixed(1) + '" r="2.4" fill="#7eb6ff" />'
+        ).join("");
+    }
+    function countBy(rows, key) {
+      const map = {};
+      (rows || []).forEach((r) => {
+        const k = r[key] || "unknown";
+        map[k] = (map[k] || 0) + 1;
+      });
+      return Object.keys(map).map((k) => ({ [key]: k, n: map[k] }));
+    }
+
+    async function load() {
+      const pipeRes = await fetch("/api/pipeline");
+      if (!pipeRes.ok) throw new Error("pipeline " + pipeRes.status);
+      data = await pipeRes.json();
+      const stepIds = (data.steps || []).map((s) => s.id);
+      if (!selected || stepIds.indexOf(selected) < 0) selected = data.hint_step || stepIds[0] || null;
+      // Phase0: show OSS chips / hint immediately from pipeline (dashboard can be slow).
+      paintHostBadge(data.host);
+      document.getElementById("hint").textContent = "次: " + (data.hint || "読み込み中…");
+      renderOssStrip();
+      renderOssToolCards();
+      dash = await loadDashboard(data);
+      paintHostBadge((dash && dash.host) || data.host);
+      await loadIssues();
+      try {
+        const dm = await fetch("/api/data/missions").then((r) => r.ok ? r.json() : { missions: [] });
+        dataMissions = dm.missions || [];
+      } catch (_) {}
+      render();
+    }
+
+    async function loadIssues() {
+      try {
+        const [iss, dep, allModels] = await Promise.all([
+          fetch("/api/issues").then((r) => r.json()),
+          fetch("/api/models/deployed").then((r) => r.json()).catch(() => []),
+          fetch("/api/models").then((r) => r.json()).catch(() => []),
+        ]);
+        issues = iss && iss.issues ? iss : { issues: [], counts: {} };
+        deployed = Array.isArray(dep) && dep.length ? dep : (Array.isArray(allModels) ? allModels : []);
+        fillModelSelect();
+        if (selectedIssueId) {
+          selectedIssue = await fetch("/api/issues/" + selectedIssueId).then((r) => r.ok ? r.json() : null).catch(() => null);
+          if (!selectedIssue) selectedIssueId = null;
+        }
+      } catch (_) {
+        issues = issues || { issues: [], counts: {} };
+      }
+    }
+
+    function fillModelSelect() {
+      const sel = document.getElementById("iss-model");
+      if (!sel) return;
+      const current = sel.value;
+      const opts = (deployed || []).map((m) => {
+        const openN = m.open_issues != null ? " / 未解決 " + m.open_issues : "";
+        const label = (m.name || m.model_id) + " · " + (m.status || "") + openN;
+        return '<option value="' + esc(m.model_id) + '">' + esc(label) + "</option>";
+      });
+      sel.innerHTML = '<option value="">' +
+        (opts.length ? "デプロイ済みモデルを選択" : "ゲート通過または梱包済みのモデルがありません") +
+        "</option>" + opts.join("");
+      if (current && [...sel.options].some((o) => o.value === current)) sel.value = current;
+    }
+
+    async function loadDashboard(pipe) {
+      try {
+        const res = await fetch("/api/dashboard");
+        if (res.ok) return await res.json();
+      } catch (_) {}
+      const [jobs, models, datasets, samples, status] = await Promise.all([
+        fetch("/api/jobs?limit=20").then((r) => r.json()).catch(() => []),
+        fetch("/api/models").then((r) => r.json()).catch(() => []),
+        fetch("/api/datasets").then((r) => r.json()).catch(() => []),
+        fetch("/api/samples?limit=200").then((r) => r.json()).catch(() => []),
+        fetch("/api/status").then((r) => r.json()).catch(() => ({})),
+      ]);
+      const t = pipe.totals || {};
+      const jobsStatus = Object.entries(status.jobs || {}).map(([status, n]) => ({ status, n }));
+      const syncStatus = Object.entries(status.sync || {}).map(([status, n]) => ({ status, n }));
+      return {
+        learning_stage: pipe.learning_stage,
+        updated_at: new Date().toISOString(),
+        kpis: {
+          vehicles: 1,
+          missions: t.missions || 0,
+          samples: t.samples || 0,
+          labeled: t.labeled || 0,
+          datasets: t.datasets || 0,
+          runs: t.runs || 0,
+          models: t.models || 0,
+          passed: (pipe.steps || []).find((s) => s.id === "gate")?.count || 0,
+          rejected: 0,
+          packages: t.packages || 0,
+          jobs: jobs.length,
+          jobs_failed: (status.jobs || {}).failed || 0,
+          sync_acked: t.acked || 0,
+          sync_pending: (status.sync || {}).pending || 0,
+          issues_open: t.issues_open || 0,
+          issues_in_progress: 0,
+          issues_resolved: 0,
+        },
+        breakdowns: {
+          modalities: countBy(samples, "modality").sort((a, b) => b.n - a.n),
+          classifications: countBy(samples, "classification"),
+          tasks: countBy(datasets, "task"),
+          jobs: jobsStatus,
+          models: countBy(models, "status"),
+          sync: syncStatus,
+          activity: [],
+        },
+        recent: {
+          missions: [],
+          runs: models.map((m) => ({
+            run_id: m.run_id || m.model_id,
+            task: m.name,
+            stage: m.stage,
+            status: m.status,
+            metrics_json: m.metrics_json,
+            created_at: m.created_at,
+          })),
+          models,
+          jobs,
+          datasets,
+          ingests: [],
+          issues: [],
+        },
+        integrations: pipe.integrations || {},
+      };
+    }
+
+    function render() {
+      document.getElementById("hint").textContent = "次: " + data.hint;
+      document.getElementById("view-dash").classList.toggle("hidden", view !== "dash");
+      document.getElementById("view-data").classList.toggle("hidden", view !== "data");
+      document.getElementById("view-flow").classList.toggle("hidden", view !== "flow");
+      document.getElementById("view-issues").classList.toggle("hidden", view !== "issues");
+      document.getElementById("tab-dash").classList.toggle("on", view === "dash");
+      document.getElementById("tab-data").classList.toggle("on", view === "data");
+      document.getElementById("tab-flow").classList.toggle("on", view === "flow");
+      document.getElementById("tab-iss").classList.toggle("on", view === "issues");
+      renderOssStrip();
+      renderOssToolCards();
+      renderDash();
+      renderData();
+      renderFlow();
+      renderIssues();
+    }
+
+    function renderData() {
+      if (view !== "data") return;
+      const box = document.getElementById("data-missions");
+      if (!box) return;
+      if (!selectedMission && lastResult.mission_id) selectedMission = lastResult.mission_id;
+      if (!selectedMission && dataMissions.length) selectedMission = dataMissions[0].mission_id;
+      box.innerHTML = dataMissions.length
+        ? dataMissions.map((m) => {
+            const on = m.mission_id === selectedMission ? " on" : "";
+            const bits = [];
+            if (m.cameras) bits.push("カメラ " + m.cameras);
+            if (m.lidar) bits.push("LiDAR " + m.lidar);
+            if (m.series) bits.push("時系列 " + m.series);
+            if (!m.ingested) bits.push("未取込");
+            return "<button type=\"button\" class=\"" + on.trim() + "\" data-mid=\"" + esc(m.mission_id) +
+              "\">" + esc(m.mission_id) + "<span>" + esc(bits.join(" / ") || "中身なし") + "</span></button>";
+          }).join("")
+        : "<p class=\"muted\">取込済みのミッションがありません。工程2で inbox から取り込んでください。</p>";
+      box.onclick = (ev) => {
+        const btn = ev.target.closest("button[data-mid]");
+        if (!btn) return;
+        openMission(btn.getAttribute("data-mid"));
+      };
+      if (selectedMission && previewLoadedFor !== selectedMission) openMission(selectedMission);
+    }
+
+    async function openMission(id) {
+      selectedMission = id;
+      previewLoadedFor = id;
+      lastResult.mission_id = id;
+      const title = document.getElementById("data-title");
+      const meta = document.getElementById("data-meta");
+      if (title) title.textContent = id;
+      if (meta) meta.textContent = "読み込み中…";
+      document.querySelectorAll("#data-missions button").forEach((b) => {
+        b.classList.toggle("on", b.getAttribute("data-mid") === id);
+      });
+      try {
+        const res = await fetch("/api/data/missions/" + encodeURIComponent(id));
+        const prev = await res.json();
+        if (!res.ok) throw new Error(prev.detail || res.statusText);
+        paintPreview(prev);
+      } catch (e) {
+        if (meta) meta.textContent = "読み込み失敗: " + e;
+      }
+    }
+
+    function paintPreview(prev) {
+      const meta = document.getElementById("data-meta");
+      const mods = prev.modalities || {};
+      const bits = Object.keys(mods).map((k) => k + " " + mods[k]);
+      if (meta) {
+        meta.textContent =
+          (prev.ingested ? "取込済み " + fmt(prev.samples) + " サンプル" : "まだ取込前") +
+          "　ラベル " + fmt(prev.labeled) +
+          (prev.vehicle_id ? "　車両 " + prev.vehicle_id : "") +
+          (prev.bags && prev.bags.length ? "　bag " + prev.bags.length : "");
+      }
+      document.getElementById("data-mods").innerHTML = bits.length
+        ? bits.map((b) => "<i>" + esc(b) + "</i>").join("")
+        : "<i>センサ情報なし</i>";
+      const topics = prev.topics || [];
+      document.getElementById("data-topics").innerHTML = topics.length
+        ? "<p class=\"muted\">トピック</p><div class=\"chips\">" +
+          topics.slice(0, 24).map((t) => {
+            const name = typeof t === "string" ? t : (t.topic || "");
+            const kind = typeof t === "string" ? "" : (t.kind || t.msgtype || "");
+            return "<i>" + esc(name) + (kind ? " · " + esc(kind) : "") + "</i>";
+          }).join("") + "</div>"
+        : "";
+      const thumbs = document.getElementById("data-thumbs");
+      const cams = prev.cameras || [];
+      thumbs.innerHTML = cams.length
+        ? cams.map((c) =>
+            "<figure><img src=\"/api/samples/" + encodeURIComponent(c.sample_id) +
+            "/file\" alt=\"\" /><figcaption>" + esc(c.modality || "") +
+            (c.ts ? " · " + when(c.ts) : "") + "</figcaption></figure>"
+          ).join("")
+        : "<p class=\"muted\">カメラ画像はありません。bag 取込後にここに出ます。</p>";
+      const series = prev.series || {};
+      const action = series.action || series.cmd_vel || {};
+      const imu = series.imu || {};
+      const odom = series.odom || {};
+      if ((action.points || []).length) drawSeries(document.getElementById("data-chart"), action.points, ["speed", "steer"], "cmd_vel");
+      else if ((imu.points || []).length) drawSeries(document.getElementById("data-chart"), imu.points, ["ax", "ay", "az"], "imu");
+      else if ((odom.points || []).length) drawPath(document.getElementById("data-chart"), odom.points, "x", "y", "odom");
+      else clearCanvas(document.getElementById("data-chart"), "時系列なし");
+      const lidar = prev.lidar || {};
+      if ((lidar.x || []).length) drawLidar(document.getElementById("data-lidar"), lidar);
+      else if ((odom.points || []).length) drawPath(document.getElementById("data-lidar"), odom.points, "x", "y", "軌跡");
+      else clearCanvas(document.getElementById("data-lidar"), "点群なし");
+      const actions = document.getElementById("data-actions");
+      if (actions) {
+        const mid = prev.mission_id || selectedMission || "";
+        const ingested = !!prev.ingested;
+        actions.innerHTML =
+          '<button type="button" id="data-to-qa"' + (ingested ? "" : " disabled") + ">工程4 データ確認へ</button>" +
+          '<button type="button" class="secondary" id="data-to-dataset"' + (ingested ? "" : " disabled") + ">工程7 データセットへ</button>" +
+          '<button type="button" class="secondary" id="data-to-annotate"' + (ingested ? "" : " disabled") + ">工程5 ラベルへ</button>";
+        const toQa = document.getElementById("data-to-qa");
+        if (toQa) toQa.onclick = () => {
+          lastResult.mission_id = mid;
+          selected = "data_qa";
+          view = "flow";
+          render();
+        };
+        const toDs = document.getElementById("data-to-dataset");
+        if (toDs) toDs.onclick = () => {
+          lastResult.mission_id = mid;
+          selected = "dataset";
+          view = "flow";
+          render();
+        };
+        const toAn = document.getElementById("data-to-annotate");
+        if (toAn) toAn.onclick = () => {
+          lastResult.mission_id = mid;
+          selected = "annotate";
+          view = "flow";
+          render();
+        };
+      }
+    }
+
+    function clearCanvas(cv, msg) {
+      if (!cv) return;
+      const ctx = cv.getContext("2d");
+      ctx.fillStyle = "#121a21";
+      ctx.fillRect(0, 0, cv.width, cv.height);
+      ctx.fillStyle = "#93a3b3";
+      ctx.font = "13px Segoe UI, sans-serif";
+      ctx.fillText(msg || "", 16, 28);
+    }
+
+    function drawSeries(cv, points, keys, title) {
+      if (!cv) return;
+      const ctx = cv.getContext("2d");
+      const w = cv.width, h = cv.height;
+      ctx.fillStyle = "#121a21";
+      ctx.fillRect(0, 0, w, h);
+      const colors = ["#3dd6c6", "#7eb6ff", "#e0b15b"];
+      keys.forEach((key, ki) => {
+        const vals = points.map((p) => Number(p[key])).filter((n) => Number.isFinite(n));
+        if (vals.length < 2) return;
+        const min = Math.min.apply(null, vals);
+        const max = Math.max.apply(null, vals);
+        const span = max - min || 1;
+        ctx.beginPath();
+        ctx.strokeStyle = colors[ki % colors.length];
+        ctx.lineWidth = 1.6;
+        vals.forEach((v, i) => {
+          const x = 24 + (i / (vals.length - 1)) * (w - 36);
+          const y = h - 18 - ((v - min) / span) * (h - 36);
+          if (i === 0) ctx.moveTo(x, y);
+          else ctx.lineTo(x, y);
+        });
+        ctx.stroke();
+        ctx.fillStyle = colors[ki % colors.length];
+        ctx.font = "11px Segoe UI, sans-serif";
+        ctx.fillText(key, 24 + ki * 70, 16);
+      });
+      ctx.fillStyle = "#93a3b3";
+      ctx.font = "11px Segoe UI, sans-serif";
+      ctx.fillText(title + " n=" + points.length, w - 140, 16);
+    }
+
+    function drawPath(cv, points, xk, yk, title) {
+      if (!cv) return;
+      const xs = points.map((p) => Number(p[xk])).filter((n) => Number.isFinite(n));
+      const ys = points.map((p) => Number(p[yk])).filter((n) => Number.isFinite(n));
+      const ctx = cv.getContext("2d");
+      ctx.fillStyle = "#121a21";
+      ctx.fillRect(0, 0, cv.width, cv.height);
+      if (xs.length < 2) {
+        clearCanvas(cv, title + " 不足");
+        return;
+      }
+      const minx = Math.min.apply(null, xs), maxx = Math.max.apply(null, xs);
+      const miny = Math.min.apply(null, ys), maxy = Math.max.apply(null, ys);
+      const span = Math.max(maxx - minx, maxy - miny, 1e-3);
+      const pad = 20;
+      const s = Math.min((cv.width - pad * 2) / span, (cv.height - pad * 2) / span);
+      ctx.beginPath();
+      ctx.strokeStyle = "#3dd6c6";
+      ctx.lineWidth = 1.5;
+      xs.forEach((x, i) => {
+        const px = pad + (x - minx) * s;
+        const py = cv.height - pad - (ys[i] - miny) * s;
+        if (i === 0) ctx.moveTo(px, py);
+        else ctx.lineTo(px, py);
+      });
+      ctx.stroke();
+      ctx.fillStyle = "#93a3b3";
+      ctx.font = "11px Segoe UI, sans-serif";
+      ctx.fillText(title + " n=" + xs.length, 16, 16);
+    }
+
+    function drawLidar(cv, lidar) {
+      if (!cv) return;
+      const xs = lidar.x || [], ys = lidar.y || [], zs = lidar.z || [];
+      const ctx = cv.getContext("2d");
+      ctx.fillStyle = "#121a21";
+      ctx.fillRect(0, 0, cv.width, cv.height);
+      if (!xs.length) {
+        clearCanvas(cv, "点群なし");
+        return;
+      }
+      let minx = xs[0], maxx = xs[0], miny = ys[0], maxy = ys[0];
+      xs.forEach((x, i) => {
+        if (x < minx) minx = x; if (x > maxx) maxx = x;
+        if (ys[i] < miny) miny = ys[i]; if (ys[i] > maxy) maxy = ys[i];
+      });
+      const span = Math.max(maxx - minx, maxy - miny, 1e-3);
+      const pad = 16;
+      const s = Math.min((cv.width - pad * 2) / span, (cv.height - pad * 2) / span);
+      let zmin = zs[0] || 0, zmax = zs[0] || 0;
+      zs.forEach((z) => { if (z < zmin) zmin = z; if (z > zmax) zmax = z; });
+      const zspan = zmax - zmin || 1;
+      for (let i = 0; i < xs.length; i++) {
+        const t = ((zs[i] || 0) - zmin) / zspan;
+        ctx.fillStyle = "rgb(" + Math.round(61 + t * 160) + "," + Math.round(214 - t * 80) + "," + Math.round(198 - t * 40) + ")";
+        const px = pad + (xs[i] - minx) * s;
+        const py = cv.height - pad - (ys[i] - miny) * s;
+        ctx.fillRect(px, py, 1.5, 1.5);
+      }
+      ctx.fillStyle = "#93a3b3";
+      ctx.font = "11px Segoe UI, sans-serif";
+      ctx.fillText("点 " + fmt(lidar.n) + (lidar.shown ? " / 表示 " + lidar.shown : ""), 16, 16);
+    }
+
+    function renderDash() {
+      if (!dash || !data) return;
+      const k = dash.kpis || {};
+      const b = dash.breakdowns || {};
+      const r = dash.recent || {};
+      const more = document.getElementById("dash-more");
+      const moreOpen = more ? more.open : false;
+      const job = data.latest_job;
+      const model = data.latest_model;
+      const openIssues = (k.issues_open || 0) + (k.issues_in_progress || 0);
+      const next = (data.steps || []).find((s) => s.id === data.hint_step);
+      const host = dash.host || data.host || {};
+      paintHostBadge(host);
+      document.getElementById("dash-now").innerHTML =
+        "<div><h3>いまやること</h3><p>" + esc(data.hint) + "</p>" +
+        '<p class="meta">学習段 ' + esc(dash.learning_stage || "S3") +
+        "　更新 " + when(dash.updated_at) +
+        (job ? "　最新ジョブ " + esc(job.kind) + " " + esc(job.status) : "") +
+        (model ? "　最新モデル " + esc(model.status) : "") +
+        "　" + esc(host.alive ? "GPU worker 稼働" : "GPU worker 停止") +
+        (host.queued_host_jobs ? "（host 待ち " + host.queued_host_jobs + "）" : "") +
+        "</p></div>" +
+        '<div class="now-actions">' +
+        '<button type="button" id="dash-open-step">工程 ' + esc(next ? String(next.n) : "") + " を実行する</button>" +
+        (openIssues > 0 ? '<button type="button" class="secondary" id="dash-open-iss">未解決課題 ' + openIssues + "</button>" : "") +
+        "</div>";
+      const openStep = document.getElementById("dash-open-step");
+      if (openStep) openStep.onclick = () => {
+        if (data.hint_step) selected = data.hint_step;
+        view = "flow";
+        render();
+      };
+      const openIss = document.getElementById("dash-open-iss");
+      if (openIss) openIss.onclick = () => { view = "issues"; render(); };
+
+      const pipe = document.getElementById("dash-pipe");
+      pipe.innerHTML = "";
+      (data.steps || []).forEach((s) => {
+        const el = document.createElement("div");
+        el.className = "step" + (s.id === data.hint_step ? " next" : "");
+        let badge = s.done ? "済" : (s.id === data.hint_step ? "次" : "未");
+        let badgeCls = s.done ? "ok" : (s.id === data.hint_step ? "warn" : "");
+        if (s.optional && !s.done && s.id !== data.hint_step) {
+          badge = "任意";
+          badgeCls = "warn";
+        }
+        el.innerHTML =
+          '<div class="num">' + s.n + "</div>" +
+          "<h2>" + esc(s.title) + "</h2>" +
+          '<div class="metric">' + fmt(s.count) + "</div>" +
+          '<div class="unit">' + esc(s.unit) + "</div>" +
+          '<span class="badge ' + badgeCls + '">' + badge + "</span>";
+        el.onclick = () => { selected = s.id; view = "flow"; render(); };
+        pipe.appendChild(el);
+      });
+
+      const health = document.getElementById("health");
+      health.innerHTML = "";
+      const integ = dash.integrations || data.integrations || {};
+      let down = 0, idle = 0, wired = 0;
+      Object.keys(INTEG_NAMES).forEach((key) => {
+        const info = integ[key] || { ok: false, wired: false };
+        const isCore = info.core !== undefined ? info.core : CORE_TOOLS.indexOf(key) >= 0;
+        if (!isCore && !info.ok) return;
+        const st = ossStatus(info);
+        if (isCore && !info.ok) down += 1;
+        else if (info.ok && info.wired) wired += 1;
+        else if (info.ok) idle += 1;
+        const hub = OSS_BY_KEY[key];
+        const label = INTEG_NAMES[key] + " " + st.label;
+        const title = info.detail || (hub ? hub.role : "");
+        if (hub && hub.ui && hub.url) {
+          const a = document.createElement("a");
+          a.className = "chip" + (info.ok && info.wired ? " off" : "");
+          a.href = hub.url;
+          a.target = "_blank";
+          a.rel = "noreferrer";
+          a.title = title + " — 開く: " + hub.url;
+          a.innerHTML = '<b style="color:' + st.color + '">●</b> ' + esc(label);
+          health.appendChild(a);
+        } else {
+          const el = document.createElement("span");
+          if (info.ok && info.wired) el.className = "off";
+          el.innerHTML = '<b style="color:' + st.color + '">●</b> ' + esc(label);
+          el.title = title;
+          health.appendChild(el);
+        }
+      });
+      renderOssStrip();
+
+      const kpis = [
+        ["サンプル", k.samples, "", "data", ""],
+        ["データ確認", (data.totals && data.totals.data_qa) || 0, "", "flow", "data_qa"],
+        ["データセット", k.datasets, "", "flow", "dataset"],
+        ["合格モデル", k.passed, "", "flow", "gate"],
+        ["軽量モデル", (data.totals && data.totals.light_models) || 0, "", "flow", "lighten"],
+        ["同期完了", k.sync_acked, "", "flow", "package_sync"],
+        ["未解決課題", openIssues, openIssues > 0 ? "bad" : "", "issues", ""],
+        ["失敗ジョブ", k.jobs_failed, k.jobs_failed > 0 ? "bad" : "", "more", "jobs"],
+      ];
+      document.getElementById("kpis").innerHTML = kpis.map((item) => {
+        const cls = ("kpi " + (item[2] || "")).trim();
+        return '<div class="' + cls + '" data-go="' + item[3] + '" data-step="' + item[4] +
+          '"><div class="n">' + fmt(item[1]) + '</div><div class="l">' + item[0] + "</div></div>";
+      }).join("");
+      document.getElementById("kpis").onclick = (ev) => {
+        const box = ev.target.closest(".kpi");
+        if (!box) return;
+        const go = box.getAttribute("data-go");
+        const step = box.getAttribute("data-step");
+        if (go === "issues") { view = "issues"; render(); return; }
+        if (go === "data") { view = "data"; render(); return; }
+        if (go === "flow") {
+          if (step) selected = step;
+          view = "flow";
+          render();
+          return;
+        }
+        if (go === "more" && more) more.open = true;
+      };
+
+      const alerts = [];
+      if (k.jobs_failed > 0) {
+        alerts.push({ cls: "bad", title: "失敗ジョブ " + k.jobs_failed, body: "最近の動きでエラーを確認してください。", go: "more" });
+      }
+      if (openIssues > 0) {
+        alerts.push({ cls: "bad", title: "未解決の課題 " + openIssues, body: "デプロイ済みモデルの課題タブで追跡できます。", go: "issues" });
+      }
+      if (k.sync_pending > 0) {
+        alerts.push({ cls: "warn", title: "同期待ち " + k.sync_pending, body: "リンクが開いているあいだに chunk を送ってください。", go: "flow", step: "package_sync" });
+      }
+      if (k.rejected > 0) {
+        alerts.push({ cls: "warn", title: "却下モデル " + k.rejected, body: "ゲート理由をジョブ結果で確認してください。", go: "more" });
+      }
+      if (down > 0) {
+        alerts.push({ cls: "bad", title: "停止中のツール " + down, body: "右のツール状態を確認してください。", go: "" });
+      }
+      if (!host.alive) {
+        alerts.push({
+          cls: Number(host.queued_host_jobs || 0) > 0 ? "bad" : "warn",
+          title: "GPU host worker が止まっています",
+          body: (host.detail || "launcher\\MLOPS_gpu_worker.bat を起動") +
+            (host.queued_host_jobs ? "（待ちジョブ " + host.queued_host_jobs + "）" : ""),
+          go: "",
+        });
+      } else if (Number(host.queued_host_jobs || 0) > 0) {
+        alerts.push({
+          cls: "warn",
+          title: "host ジョブ待ち " + host.queued_host_jobs,
+          body: "AutoE2E / CARLA 起動がキューに残っています。",
+          go: "more",
+        });
+      }
+      if (!alerts.length) {
+        alerts.push({ cls: "", title: "注意事項はありません", body: "連動 " + wired + " / 起動のみ " + idle + "。", go: "" });
+      }
+      document.getElementById("alerts").innerHTML = alerts.map((a) =>
+        '<div class="alert ' + a.cls + '" data-go="' + (a.go || "") + '" data-step="' + (a.step || "") +
+        '"><h4>' + esc(a.title) + "</h4><p>" + esc(a.body) + "</p></div>"
+      ).join("");
+      document.getElementById("alerts").onclick = (ev) => {
+        const box = ev.target.closest(".alert");
+        if (!box) return;
+        const go = box.getAttribute("data-go");
+        const step = box.getAttribute("data-step");
+        if (go === "issues") { view = "issues"; render(); }
+        else if (go === "flow") { if (step) selected = step; view = "flow"; render(); }
+        else if (go === "more" && more) more.open = true;
+      };
+
+      const KIND_JA = {
+        ingest: "取込", build_dataset: "データセット", train: "学習", gate: "ゲート",
+        package: "梱包", demo: "知覚デモ", demo_e2e: "E2Eデモ", demo_yolox: "YOLOXデモ",
+        demo_rosbag: "rosbag2デモ",
+      };
+      const feed = [];
+      (r.jobs || []).forEach((row) => feed.push({
+        ts: row.created_at, kind: KIND_JA[row.kind] || row.kind, status: row.status,
+        text: row.error ? row.error : (row.job_id || ""),
+      }));
+      (r.runs || []).forEach((row) => feed.push({
+        ts: row.created_at, kind: "学習", status: row.status,
+        text: (row.task || "") + " " + metricLine(row.metrics_json),
+      }));
+      (r.issues || []).forEach((row) => feed.push({
+        ts: row.updated_at || row.created_at, kind: "課題", status: row.status,
+        text: row.title,
+      }));
+      feed.sort((a, b) => String(b.ts || "").localeCompare(String(a.ts || "")));
+      document.getElementById("feed").innerHTML = feed.slice(0, 12).length
+        ? feed.slice(0, 12).map((item) =>
+            '<div class="feed-item"><span class="when">' + when(item.ts) +
+            '</span><span class="kind">' + esc(item.kind) + "</span><span>" +
+            statusBadge(item.status) + " " + esc(item.text) + "</span></div>"
+          ).join("")
+        : '<p class="muted">まだ動きはありません。上のデモで一巡できます。</p>';
+
+      document.getElementById("dash-stamp").textContent =
+        "連動 " + wired + "　起動のみ " + idle + "　停止 " + down + "　8秒ごとに自動更新";
+      document.getElementById("mod-bars").innerHTML = bars(b.modalities, "modality", "n");
+      document.getElementById("class-bars").innerHTML = bars(b.classifications, "classification", "n");
+      document.getElementById("status-bars").innerHTML =
+        "<p class='muted'>ジョブ</p>" + bars(b.jobs, "status", "n") +
+        "<p class='muted' style='margin-top:10px'>モデル</p>" + bars(b.models, "status", "n") +
+        "<p class='muted' style='margin-top:10px'>同期</p>" + bars(b.sync, "status", "n");
+      spark(b.activity);
+      document.getElementById("runs-table").innerHTML = table(
+        ["時刻", "タスク", "段", "指標", "状態"],
+        (r.runs || []).map((row) =>
+          "<tr><td>" + when(row.created_at) + "</td><td>" + esc(row.task) + "</td><td>" +
+          esc(row.stage) + "</td><td>" + esc(metricLine(row.metrics_json)) + "</td><td>" +
+          statusBadge(row.status) + "</td></tr>"
+        )
+      );
+      document.getElementById("models-table").innerHTML = table(
+        ["モデル", "段", "指標", "状態"],
+        (r.models || []).map((row) =>
+          "<tr><td class='mono'>" + esc(row.model_id) + "<div class='muted'>" + esc(row.name) +
+          "</div></td><td>" + esc(row.stage) + "</td><td>" + esc(metricLine(row.metrics_json)) +
+          "</td><td>" + statusBadge(row.status) + "</td></tr>"
+        )
+      );
+      document.getElementById("jobs-table").innerHTML = table(
+        ["時刻", "種別", "状態", "エラー"],
+        (r.jobs || []).map((row) =>
+          "<tr><td>" + when(row.created_at) + "</td><td>" + esc(row.kind) + "</td><td>" +
+          statusBadge(row.status) + "</td><td class='err'>" + esc(row.error || "") + "</td></tr>"
+        )
+      );
+      document.getElementById("missions-table").innerHTML = table(
+        ["ミッション", "車両", "区分", "サンプル"],
+        (r.missions || []).map((row) =>
+          "<tr data-mid=\"" + esc(row.mission_id) + "\" style=\"cursor:pointer\"><td class='mono'>" +
+          esc(row.mission_id) + "</td><td>" + esc(row.vehicle_id) +
+          "</td><td>" + esc(row.classification) + "</td><td>" + fmt(row.samples) + "</td></tr>"
+        )
+      );
+      document.getElementById("missions-table").onclick = (ev) => {
+        const tr = ev.target.closest("tr[data-mid]");
+        if (!tr) return;
+        selectedMission = tr.getAttribute("data-mid");
+        previewLoadedFor = null;
+        view = "data";
+        render();
+      };
+      document.getElementById("datasets-table").innerHTML = table(
+        ["ID", "タスク", "版", "件数"],
+        (r.datasets || []).map((row) => {
+          const n = row.stats_json && (row.stats_json.n || row.stats_json.total);
+          return "<tr><td class='mono'>" + esc(row.dataset_id) + "</td><td>" + esc(row.task) +
+            "</td><td>" + esc(row.dataset_version_id || ("v" + row.version)) + "</td><td>" +
+            fmt(n || "") + "</td></tr>";
+        })
+      );
+      document.getElementById("ingests-table").innerHTML = table(
+        ["時刻", "ミッション", "元", "ファイル", "状態"],
+        (r.ingests || []).map((row) =>
+          "<tr><td>" + when(row.started_ts) + "</td><td class='mono'>" + esc(row.mission_id) +
+          "</td><td>" + esc(row.source_type) + "</td><td>" + fmt(row.files_count) + "</td><td>" +
+          statusBadge(row.status) + "</td></tr>"
+        )
+      );
+      document.getElementById("issues-table").innerHTML = table(
+        ["課題", "モデル", "重要度", "状態"],
+        (r.issues || []).map((row) =>
+          "<tr><td>" + esc(row.title) + "</td><td class='mono'>" + esc(row.model_name || row.model_id) +
+          "</td><td class='sev-" + esc(row.severity) + "'>" + esc(SEV_JA[row.severity] || row.severity) +
+          "</td><td>" + statusBadge(row.status) + "</td></tr>"
+        )
+      );
+      if (more) more.open = moreOpen;
+    }
+
+    function renderIssues() {
+      const counts = issues.counts || {};
+      const active = (counts.open || 0) + (counts.in_progress || 0);
+      document.getElementById("iss-counts").textContent =
+        "未解決 " + active + "（未着手 " + (counts.open || 0) + " / 対応中 " + (counts.in_progress || 0) +
+        "）　解決 " + (counts.resolved || 0) + "　全 " + (counts.total || 0);
+      const filters = [
+        ["active", "未解決"],
+        ["all", "すべて"],
+        ["open", "未着手"],
+        ["in_progress", "対応中"],
+        ["resolved", "解決"],
+      ];
+      document.getElementById("iss-filters").innerHTML = filters.map(([id, label]) =>
+        '<button type="button" class="secondary' + (issueFilter === id ? " on" : "") +
+        '" data-f="' + id + '">' + label + "</button>"
+      ).join("");
+      document.getElementById("iss-filters").onclick = (ev) => {
+        const btn = ev.target.closest("button");
+        if (!btn) return;
+        issueFilter = btn.getAttribute("data-f");
+        renderIssues();
+      };
+      const rows = (issues.issues || []).filter((i) => {
+        if (issueFilter === "active") return i.status === "open" || i.status === "in_progress";
+        if (issueFilter === "all") return true;
+        return i.status === issueFilter;
+      });
+      const box = document.getElementById("issue-list");
+      if (!rows.length) {
+        box.innerHTML = '<p class="muted">該当する課題はありません。デプロイ済みモデルを選んで起票できます。</p>';
+      } else {
+        box.innerHTML = rows.map((i) =>
+          '<div class="issue-item' + (i.issue_id === selectedIssueId ? " on" : "") +
+          '" data-id="' + esc(i.issue_id) + '">' +
+          '<div class="ttl">' + esc(i.title) + "</div>" +
+          '<div class="issue-meta"><span class="sev-' + esc(i.severity) + '">' +
+          esc(SEV_JA[i.severity] || i.severity) + "</span> · " +
+          esc(ST_JA[i.status] || i.status) + " · " +
+          esc(CAT_JA[i.category] || i.category) + " · " +
+          esc(i.model_name || i.model_id) + "</div></div>"
+        ).join("");
+        box.onclick = (ev) => {
+          const item = ev.target.closest(".issue-item");
+          if (!item) return;
+          selectedIssueId = item.getAttribute("data-id");
+          const found = (issues.issues || []).find((x) => x.issue_id === selectedIssueId);
+          selectedIssue = found || selectedIssue;
+          fetch("/api/issues/" + selectedIssueId).then((r) => r.json()).then((d) => {
+            selectedIssue = d;
+            renderIssueDetail();
+            renderIssues();
+          });
+        };
+      }
+      const ae = document.activeElement;
+      const detail = document.getElementById("issue-detail");
+      if (!(ae && detail.contains(ae))) renderIssueDetail();
+    }
+
+    function renderIssueDetail() {
+      const el = document.getElementById("issue-detail");
+      const i = selectedIssue;
+      if (!i) {
+        el.innerHTML = '<p class="muted">左の一覧から課題を選ぶと、状態遷移とタイムラインが出ます。</p>';
+        return;
+      }
+      const events = i.events || [];
+      el.innerHTML =
+        "<h3 style='margin-top:0'>" + esc(i.title) + "</h3>" +
+        "<p class='muted'>" + esc(i.issue_id) + " · モデル <code>" + esc(i.model_id) + "</code> " +
+        esc(i.model_name || "") + " / " + esc(i.model_status || "") +
+        (i.package_id ? " · パッケージ " + esc(i.package_id) : "") +
+        (i.vehicle_id ? " · 車両 " + esc(i.vehicle_id) : "") + "</p>" +
+        "<p>" + esc(i.description || "（説明なし）") + "</p>" +
+        "<p>重要度 <span class='sev-" + esc(i.severity) + "'>" + esc(SEV_JA[i.severity] || i.severity) +
+        "</span>　種別 " + esc(CAT_JA[i.category] || i.category) +
+        "　状態 " + statusBadge(i.status) +
+        (i.assignee ? "　担当 " + esc(i.assignee) : "") + "</p>" +
+        (i.resolution ? "<p>解決内容: " + esc(i.resolution) + "</p>" : "") +
+        '<div class="form-grid">' +
+        '<label>コメント / 解決内容<textarea id="iss-note" placeholder="対応内容や解決メモ"></textarea></label>' +
+        "</div>" +
+        '<div class="actions">' +
+        (i.status === "open" ? '<button type="button" id="iss-start">着手する</button>' : "") +
+        (i.status === "open" || i.status === "in_progress"
+          ? '<button type="button" id="iss-resolve">解決にする</button>' +
+            '<button type="button" class="secondary" id="iss-wont">対応しない</button>'
+          : "") +
+        (i.status === "resolved" || i.status === "wont_fix" || i.status === "duplicate"
+          ? '<button type="button" class="secondary" id="iss-reopen">再オープン</button>'
+          : "") +
+        '<button type="button" class="secondary" id="iss-comment">コメントを残す</button>' +
+        "</div>" +
+        "<h4 style='margin:16px 0 0;font-size:13px'>タイムライン</h4>" +
+        '<ul class="timeline">' +
+        (events.length
+          ? events.map((e) =>
+              "<li><strong>" + esc(ST_JA[e.to_status] || e.action) + "</strong> " +
+              when(e.ts) + " · " + esc(e.actor || "") +
+              (e.from_status && e.to_status && e.from_status !== e.to_status
+                ? " · " + esc(e.from_status) + " → " + esc(e.to_status)
+                : "") +
+              (e.note ? "<div>" + esc(e.note) + "</div>" : "") +
+              "</li>"
+            ).join("")
+          : "<li>まだイベントはありません</li>") +
+        "</ul>";
+      const noteOf = () => (document.getElementById("iss-note") || {}).value || "";
+      async function patch(body) {
+        const res = await fetch("/api/issues/" + i.issue_id, {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(body),
+        });
+        if (!res.ok) {
+          const t = await res.text();
+          document.getElementById("hint").textContent = "課題の更新に失敗: " + t;
+          return;
+        }
+        selectedIssue = await res.json();
+        selectedIssueId = selectedIssue.issue_id;
+        await loadIssues();
+        renderIssues();
+      }
+      const start = document.getElementById("iss-start");
+      if (start) start.onclick = () => patch({ status: "in_progress", note: noteOf() || "着手" });
+      const resolve = document.getElementById("iss-resolve");
+      if (resolve) resolve.onclick = () => {
+        const note = noteOf();
+        if (!note && !i.resolution) {
+          document.getElementById("hint").textContent = "解決にするにはコメント欄に解決内容を書いてください。";
+          return;
+        }
+        patch({ status: "resolved", resolution: note, note: note });
+      };
+      const wont = document.getElementById("iss-wont");
+      if (wont) wont.onclick = () => patch({ status: "wont_fix", note: noteOf() || "対応しない" });
+      const reopen = document.getElementById("iss-reopen");
+      if (reopen) reopen.onclick = () => patch({ status: "open", note: noteOf() || "再オープン" });
+      const comment = document.getElementById("iss-comment");
+      if (comment) comment.onclick = () => {
+        const note = noteOf();
+        if (!note) return;
+        patch({ note: note });
+      };
+    }
+
+    let formGen = 0;
+
+    async function postJson(path, body) {
+      const res = await fetch("/api" + path, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body || {}),
+      });
+      const raw = await res.text();
+      let json = {};
+      try { json = raw ? JSON.parse(raw) : {}; } catch { json = { detail: raw }; }
+      if (!res.ok) {
+        const d = json.detail;
+        throw new Error(typeof d === "string" ? d : (raw || res.statusText));
+      }
+      return json;
+    }
+
+    function rememberResult(raw) {
+      if (!raw) return;
+      let parsed = raw;
+      if (typeof raw === "string") {
+        try { parsed = JSON.parse(raw); } catch { return; }
+      }
+      if (parsed && typeof parsed === "object") Object.assign(lastResult, parsed);
+    }
+
+    async function waitJob(jobId, label, tries) {
+      const maxTries = tries || 90;
+      const jobEl = document.getElementById("job");
+      const hint = document.getElementById("hint");
+      const longPoll = maxTries >= 600;
+      for (let i = 0; i < maxTries; i++) {
+        await new Promise((x) => setTimeout(x, 2000));
+        const job = await fetch("/api/jobs/" + jobId).then((r) => r.json());
+        let line = label + ": " + job.status + " / " + jobId + (job.error ? " / " + job.error : "");
+        if (job.status === "running" || job.status === "queued") {
+          try {
+            const prog = await fetch("/api/jobs/" + jobId + "/progress").then((r) => r.ok ? r.json() : null);
+            if (prog && prog.summary) {
+              line = label + ": " + job.status + " · " + prog.summary + " / " + jobId;
+            } else if (longPoll) {
+              line = label + ": " + job.status + " · " + ((i + 1) * 2) + "s 経過 / " + jobId;
+            }
+          } catch (_) {
+            if (longPoll) line = label + ": " + job.status + " · " + ((i + 1) * 2) + "s 経過 / " + jobId;
+          }
+        }
+        jobEl.textContent = line;
+        hint.textContent = line;
+        if (job.status === "completed" || job.status === "failed") {
+          rememberResult(job.result_json);
+          showResultPanel(job, label);
+          const res = parseJobResult(job.result_json);
+          if (res && Array.isArray(res.warnings) && res.warnings.length) {
+            hint.textContent = line + " / 注意: " + res.warnings.join("; ");
+          }
+          if (res && res.autoe2e) {
+            const ae = res.autoe2e;
+            const paths = res.paths || {};
+            hint.textContent = line
+              + " / AutoE2E=" + (ae.ready ? "ready" : "不可")
+              + (res.next ? " / 次: " + res.next : "");
+            const qaBox = document.getElementById("act-qa-result");
+            if (qaBox) {
+              const reasons = (ae.reasons || []).join("; ") || "—";
+              qaBox.textContent =
+                "経路: 知覚=" + (paths.perception ? "可" : "不可")
+                + " / E2E=" + (paths.e2e ? "可" : "不可")
+                + " / AutoE2E=" + (paths.autoe2e ? "可" : "不可")
+                + "\nAutoE2E: " + (ae.ready ? "ready" : "不可 — " + reasons)
+                + (res.warnings && res.warnings.length ? "\n警告: " + res.warnings.join("; ") : "");
+            }
+          }
+          return job;
+        }
+      }
+      const timedOut = {
+        status: "timeout",
+        job_id: jobId,
+        error: "ポーリング上限に達しました（まだ実行中の可能性）。ジョブ " + jobId + " を確認してください。",
+      };
+      jobEl.textContent = label + ": " + timedOut.error;
+      hint.textContent = jobEl.textContent;
+      return timedOut;
+    }
+
+    async function finishStep(stepId, job) {
+      const bad = job && (job.status === "failed" || job.status === "timeout" || job.status === "running");
+      if (bad) {
+        await load();
+        selected = stepId;
+        view = "flow";
+        render();
+        return job;
+      }
+      await load();
+      if (stepId === "annotate" && data.hint_step === "annotate") {
+        selected = "annotate";
+        view = "flow";
+        render();
+        return job;
+      }
+      if (data.hint_step && data.hint_step !== stepId) {
+        selected = data.hint_step;
+        view = "flow";
+        render();
+      }
+      return job;
+    }
+
+    async function runCatalog(path, body, label, btn, idleLabel, tries, stepId) {
+      lastCatalogCall = { path: path, body: body, label: label, tries: tries, stepId: stepId };
+      if (btn) { btn.disabled = true; btn.textContent = "実行中…"; }
+      const jobEl = document.getElementById("job");
+      try {
+        jobEl.textContent = label + " を投入しています…";
+        const started = await postJson(path, body);
+        if (!started.job_id) {
+          rememberResult(started);
+          jobEl.textContent = label + ": " + JSON.stringify(started);
+          document.getElementById("hint").textContent = jobEl.textContent;
+          showResultPanel({ status: "completed", result_json: started }, label);
+          await finishStep(stepId, { status: "completed", result_json: started });
+          return started;
+        }
+        const job = await waitJob(started.job_id, label, tries);
+        await finishStep(stepId, job);
+        if (job.status === "failed") {
+          showResultPanel(job, label);
+          throw new Error(label + " 失敗: " + (job.error || job.job_id));
+        }
+        if (job.status === "timeout") {
+          showResultPanel(job, label);
+          throw new Error(job.error || (label + " がタイムアウトしました"));
+        }
+        return job;
+      } catch (e) {
+        const msg = label + " に失敗しました: " + e.message;
+        jobEl.textContent = msg;
+        document.getElementById("hint").textContent = msg;
+        throw e;
+      } finally {
+        if (btn) { btn.disabled = false; btn.textContent = idleLabel; }
+      }
+    }
+
+    function optList(items, valueKey, labelFn, empty) {
+      const rows = ['<option value="">' + esc(empty) + "</option>"];
+      (items || []).forEach((it) => {
+        const v = typeof it === "string" ? it : (it[valueKey] || it.id || it.mission_id);
+        if (!v) return;
+        rows.push('<option value="' + esc(String(v)) + '">' + esc(labelFn(it)) + "</option>");
+      });
+      return rows.join("");
+    }
+
+    function stepFormHtml(s) {
+      const hub = OSS_HUB.find((t) => t.ui && (t.steps || []).indexOf(s.id) >= 0) || null;
+      const link = (hub && hub.url) || LINKS[s.id];
+      const extra = link
+        ? '　<a class="ext" href="' + esc(link) + '" target="_blank" rel="noreferrer">' +
+          esc(hub ? hub.name + " を開く" : "関連ツールを開く") + "</a>" +
+          (hub ? '<span class="muted"> · ' + esc(hub.role) + "</span>" : "")
+        : "";
+      let form = "";
+      if (s.id === "sim_generate") {
+        form =
+          '<div class="form-grid">' +
+          "<p><b>推奨:</b> Town01 は <code>.\\scripts\\start-carla.ps1 -Map Town01</code> ＋ <code>_record_town01_drive.py</code>（6 カメラ・姿勢検証あり）。" +
+          "手動走行は <code>start-carla-offroad.ps1</code>（WASD / B=rosbag2）。</p>" +
+          "<p class=\"muted\">代替: 下の CARLA / mining_sim 起動 + ROS2 bag record（host agent 要）。Mine_01 は任意。詳細 docs/carla.md</p>" +
+          '<p id="act-carla-status" class="muted">CARLA / Autoware 状態を読み込み中…</p>' +
+          '<div class="row" style="gap:8px;flex-wrap:wrap">' +
+          '<button type="button" id="act-carla-start">CARLA 起動</button>' +
+          '<button type="button" class="secondary" id="act-carla-mining">mining_sim（代替）</button>' +
+          '<button type="button" class="secondary" id="act-carla-stack">CARLA+mining 一括</button>' +
+          '<button type="button" class="secondary" id="act-carla-stop">停止</button>' +
+          "</div>" +
+          "<label>Autoware 配下の CARLA bag</label>" +
+          '<select id="act-carla-bag"><option value="">読み込み中…</option></select>' +
+          "<label>inbox ミッション名（任意）</label>" +
+          '<input id="act-carla-mid" placeholder="空なら M-CARLA-&lt;bag名&gt;" />' +
+          '<button type="button" id="act-carla-import">CARLA bag を inbox へ取り込む</button>' +
+          "<label>すでに inbox にあるミッション（確認のみ）</label>" +
+          '<select id="act-inbox"><option value="">読み込み中…</option></select>' +
+          '<button type="button" id="act-go">inbox の bag を確認した</button>' +
+          '<button type="button" class="secondary" id="act-carla-hint">録画ヒント（offroad / ROS）</button>' +
+          '<button type="button" class="secondary" id="act-next">工程2（置く）へ / スキップ</button>' +
+          '<pre id="act-carla-cmd" class="muted" style="white-space:pre-wrap;font-size:12px"></pre>' +
+          "</div>";
+      } else if (s.id === "collect") {
+        form =
+          '<div class="form-grid">' +
+          "<label>inbox のミッション（ホストの <code>data\\inbox\\&lt;mission_id&gt;</code>）</label>" +
+          '<select id="act-inbox"><option value="">読み込み中…</option></select>' +
+          "<p>bag や画像をそのフォルダにコピーしてから、次の工程「取込」を実行します。</p>" +
+          '<button type="button" id="act-go">フォルダを再読込</button>' +
+          '<button type="button" class="secondary" id="act-next">取込へ進む</button>' +
+          "</div>";
+      } else if (s.id === "ingest") {
+        form =
+          '<div class="form-grid">' +
+          "<label>inbox のフォルダ</label>" +
+          '<select id="act-inbox"><option value="">読み込み中…</option></select>' +
+          "<label>フォルダ名を直接入力（任意）</label>" +
+          '<input id="act-mid" placeholder="例: M-001" />' +
+          "<label>種別</label>" +
+          '<select id="act-source">' +
+          '<option value="dropzone">dropzone（自動判定）</option>' +
+          '<option value="rosbag">rosbag</option>' +
+          '<option value="images">images</option>' +
+          "</select>" +
+          '<button type="button" id="act-go">取込を実行</button>' +
+          "</div>";
+      } else if (s.id === "data_qa") {
+        form =
+          '<div class="form-grid">' +
+          "<label>ミッション</label>" +
+          '<select id="act-mission"><option value="">読み込み中…</option></select>' +
+          "<p class=\"muted\">データタブでカメラ・cmd_vel・LiDAR も確認できます。結果に AutoE2E 可否が出ます。</p>" +
+          '<pre id="act-qa-result" class="muted" style="white-space:pre-wrap;font-size:12px;min-height:2.5em"></pre>' +
+          '<button type="button" id="act-go">取込内容を確認して合格</button>' +
+          '<button type="button" class="secondary" id="act-open-data">データタブを開く</button>' +
+          "</div>";
+      } else if (s.id === "annotate") {
+        form =
+          '<div class="form-grid">' +
+          "<label>ミッション</label>" +
+          '<select id="act-mission"><option value="">読み込み中…</option></select>' +
+          "<label>アノテーションツール</label>" +
+          '<select id="act-tool">' +
+          '<option value="labelstudio">Label Studio（画像クラス / bbox）</option>' +
+          '<option value="salt">SALT（LiDAR 点群）</option>' +
+          "</select>" +
+          "<label>対象</label>" +
+          '<select id="act-kind">' +
+          '<option value="auto">ツールの既定</option>' +
+          '<option value="camera">camera</option>' +
+          '<option value="lidar">lidar</option>' +
+          '<option value="both">camera + lidar</option>' +
+          "</select>" +
+          '<p id="act-tool-help" class="muted">照合確認は工程6（Xtreme1）。E2E はスキップ可。</p>' +
+          '<button type="button" id="act-go">作業データを出す</button>' +
+          "<label>結果 jsonl（SALT から戻す）</label>" +
+          '<input id="act-jsonl" placeholder="data/annotate/M-AVBAG-001/export.jsonl" />' +
+          '<button type="button" class="secondary" id="act-import">結果を Catalog に戻す</button>' +
+          '<div class="skip-row">' +
+          '<button type="button" class="secondary" id="act-next">次は確認へ</button>' +
+          '<button type="button" class="secondary" id="act-skip-e2e">E2E/AutoE2E なら工程7へスキップ</button>' +
+          "</div>" +
+          "</div>";
+      } else if (s.id === "label_review") {
+        form =
+          '<div class="form-grid">' +
+          "<label>ミッション</label>" +
+          '<select id="act-mission"><option value="">読み込み中…</option></select>' +
+          "<p>Xtreme1 でカメラと点群を照合します（Freespace マスク作成には使いません）。</p>" +
+          '<button type="button" id="act-dump">確認用データを出す</button>' +
+          '<button type="button" id="act-go">確認完了として記録</button>' +
+          '<div class="skip-row">' +
+          '<button type="button" class="secondary" id="act-next">データセットへ</button>' +
+          '<button type="button" class="secondary" id="act-skip-e2e">E2E/AutoE2E なら工程7へスキップ</button>' +
+          "</div>" +
+          "</div>";
+      } else if (s.id === "dataset") {
+        form =
+          '<div class="form-grid">' +
+          "<label>データセット ID</label>" +
+          '<input id="act-dsid" value="ds-obstacle-01" />' +
+          "<label>表示名</label>" +
+          '<input id="act-name" value="obstacle v1" />' +
+          "<label>タスク</label>" +
+          '<select id="act-task">' +
+          '<option value="obstacle_cls">obstacle_cls（知覚）</option>' +
+          '<option value="e2e">e2e</option>' +
+          '<option value="detection">detection</option>' +
+          '<option value="autoe2e">autoe2e（Autoware AutoE2E・GPU host worker）</option>' +
+          "</select>" +
+          '<p id="act-autoe2e-hint" class="muted">autoe2e: 工程5–6スキップ可。版切り・学習は launcher\\MLOPS_gpu_worker.bat。詳細 docs/autoe2e.md</p>' +
+          "<label>ミッション（任意。autoe2e は必須。知覚でも絞り込み可）</label>" +
+          '<select id="act-dsmission"><option value="">（任意 / 全ミッション）</option></select>' +
+          '<div id="act-rig-wrap" style="display:none">' +
+          "<label>AutoE2E rig（Town01 の 6 カメラは carla-town01）</label>" +
+          '<select id="act-rig"><option value="">既定の rig</option></select>' +
+          "</div>" +
+          '<pre id="act-mission-ready" class="muted" style="white-space:pre-wrap;font-size:12px;min-height:1.5em"></pre>' +
+          '<button type="button" id="act-go">データセットを生成</button>' +
+          "</div>";
+      } else if (s.id === "train") {
+        form =
+          '<div class="form-grid">' +
+          "<label>データセット版</label>" +
+          '<select id="act-ds"><option value="">読み込み中…</option></select>' +
+          "<label>学習段</label>" +
+          '<select id="act-stage">' +
+          '<option value="S3">S3（前線）</option>' +
+          '<option value="S4">S4（後方）</option>' +
+          "</select>" +
+          '<button type="button" id="act-go">学習を実行</button>' +
+          "</div>";
+      } else if (s.id === "gate") {
+        form =
+          '<div class="form-grid">' +
+          "<label>学習 run</label>" +
+          '<select id="act-run"><option value="">読み込み中…</option></select>' +
+          "<label>ゲート</label>" +
+          '<select id="act-gate">' +
+          '<option value="staging">staging</option>' +
+          '<option value="production">production</option>' +
+          '<option value="smoke">smoke（公開デモ・短クリップ）</option>' +
+          "</select>" +
+          '<button type="button" id="act-go">ゲートを実行</button>' +
+          "</div>";
+      } else if (s.id === "lighten") {
+        form =
+          '<div class="form-grid">' +
+          "<label>合格モデル</label>" +
+          '<select id="act-model"><option value="">読み込み中…</option></select>' +
+          "<label>対象段</label>" +
+          '<select id="act-stage">' +
+          '<option value="S3">S3（onnx 可）</option>' +
+          '<option value="S1">S1（車載・adapter 等のみ）</option>' +
+          '<option value="S4">S4</option>' +
+          "</select>" +
+          "<label>出力種別</label>" +
+          '<select id="act-light-kind">' +
+          '<option value="onnx">onnx</option>' +
+          '<option value="adapter">adapter（S1 向け）</option>' +
+          '<option value="distilled_student">distilled_student（S2 向け再登録）</option>' +
+          "</select>" +
+          '<p id="act-light-help" class="muted">S1 では onnx 不可。失敗時はジョブが failed になります（偽の軽量成果物は作りません）。</p>' +
+          '<button type="button" id="act-go">軽量化を実行</button>' +
+          '<button type="button" class="secondary" id="act-next">既に小さいなら梱包へ</button>' +
+          "</div>";
+      } else if (s.id === "package_sync") {
+        form =
+          '<div class="form-grid">' +
+          "<label>対象段階</label>" +
+          '<select id="act-stage">' +
+          '<option value="S3">S3</option>' +
+          '<option value="S1">S1（車載・小さい成果物のみ）</option>' +
+          '<option value="S4">S4</option>' +
+          "</select>" +
+          "<label>モデル（段の許可 kind のみ表示）</label>" +
+          '<select id="act-model"><option value="">読み込み中…</option></select>' +
+          "<label>車両 ID</label>" +
+          '<input id="act-vid" value="UGV-01" />' +
+          '<p class="muted">同期先はホストの <code>data\\work\\vehicles\\&lt;車両&gt;\\inbox\\</code>（実ファイル書き込み）。</p>' +
+          '<button type="button" id="act-go">梱包して同期</button>' +
+          "</div>";
+      }
+      return (
+        "<h3>工程 " + s.n + " — " + s.title + "</h3>" +
+        "<p>" + s.how + "</p>" +
+        "<p>使うもの: <code>" + s.tool + "</code>" + extra + "</p>" +
+        form
+      );
+    }
+
+    function applyPrefill(id, value) {
+      const el = document.getElementById(id);
+      if (!el || value == null || value === "") return;
+      const v = String(value);
+      if (el.tagName === "SELECT") {
+        if ([...el.options].some((o) => o.value === v)) el.value = v;
+      } else {
+        el.value = v;
+      }
+    }
+
+    async function bindStepForm(s, gen) {
+      const go = document.getElementById("act-go");
+      if (!go) return;
+      const opts = await fetch("/api/flow-options").then((r) => r.ok ? r.json() : {}).catch(() => ({}));
+      if (gen !== formGen) return;
+      const inboxList = opts.inbox || [];
+      const inboxSel = document.getElementById("act-inbox");
+      if (inboxSel) {
+        inboxSel.innerHTML = optList(
+          inboxList,
+          "mission_id",
+          (it) => it.mission_id + "（" + (it.files || 0) + " ファイル）",
+          inboxList.length ? "選んでください" : "inbox は空です。data\\inbox にコピーしてください"
+        );
+      }
+      if (s.id === "sim_generate") {
+        const stEl = document.getElementById("act-carla-status");
+        const bagSel = document.getElementById("act-carla-bag");
+        function refreshCarlaStatus() {
+          return fetch("/api/carla/status").then((r) => r.ok ? r.json() : null).then((st) => {
+            if (!stEl || gen !== formGen) return;
+            if (!st) { stEl.textContent = "CARLA API に届きません（Catalog 起動を確認）"; return; }
+            const L = st.launch || {};
+            const probe = (L.probe || {});
+            const listen = probe.listening ? "TCP 応答あり" : "未起動（port " + (probe.port || 2000) + "）";
+            const root = L.carla_root ? ("CARLA_ROOT=" + L.carla_root) : "CARLA_ROOT 未設定";
+            stEl.textContent = (st.ok
+              ? ("Autoware OK ／ bag " + (st.bag_count || 0) + " ／ ")
+              : ("Autoware 未検出 ／ ")) + root + " ／ " + listen +
+              (L.host_worker_required
+                ? " ／ 要: scripts\\\\carla-host-agent.ps1（Catalog は Docker 内）"
+                : "");
+          }).catch(() => { if (stEl) stEl.textContent = "CARLA 状態の取得に失敗"; });
+        }
+        refreshCarlaStatus();
+        fetch("/api/carla/bags").then((r) => r.ok ? r.json() : { bags: [] }).then((bj) => {
+          if (!bagSel || gen !== formGen) return;
+          const bags = bj.bags || [];
+          bagSel.innerHTML = optList(
+            bags,
+            "relpath",
+            (it) => it.relpath + "（" + Math.round((it.size_bytes || 0) / 1024) + " KB）",
+            bags.length ? "選んでください" : "datasets/carla_bags 等に bag がありません"
+          );
+        }).catch(() => {});
+        async function runCarlaLaunch(comps, btn) {
+          const idle = btn.textContent;
+          const jobEl = document.getElementById("job");
+          const hint = document.getElementById("hint");
+          if (btn) { btn.disabled = true; btn.textContent = "起動中…"; }
+          try {
+            jobEl.textContent = "CARLA 起動を依頼しています（ホスト agent が必要）…";
+            const started = await postJson("/carla/launch", {
+              components: comps,
+              wait_ready_sec: comps.indexOf("server") >= 0 ? 90 : 0,
+            });
+            if (started.hint) hint.textContent = started.hint;
+            // Catalog は Docker 内のため job 完了より TCP 応答を待つ
+            const needServer = comps.indexOf("server") >= 0;
+            let ready = false;
+            const tries = needServer ? 60 : 20;
+            for (let i = 0; i < tries; i++) {
+              await new Promise((r) => setTimeout(r, 2000));
+              let st = null;
+              try { st = await fetch("/api/carla/status").then((r) => r.ok ? r.json() : null); } catch (_) {}
+              const listening = !!(st && st.launch && st.launch.probe && st.launch.probe.listening);
+              jobEl.textContent = "CARLA 待ち " + (i + 1) + "/" + tries +
+                (listening ? " — 応答あり" : " — 未応答（scripts\\\\carla-host-agent.ps1 を起動）");
+              if (listening) { ready = true; break; }
+              // host job が失敗していたら打ち切り
+              if (started.job_id) {
+                try {
+                  const j = await fetch("/api/jobs/" + started.job_id).then((r) => r.json());
+                  if (j && j.status === "failed") {
+                    throw new Error(j.error || "host job failed");
+                  }
+                  if (j && j.status === "completed" && !needServer) { ready = true; break; }
+                } catch (e) {
+                  if (String(e.message || e).indexOf("host job") >= 0) throw e;
+                }
+              }
+            }
+            await refreshCarlaStatus();
+            if (!ready) {
+              throw new Error(
+                "CARLA が起動しません。Windows で .\\scripts\\carla-host-agent.ps1 を起動した状態で再試行してください。"
+              );
+            }
+            jobEl.textContent = "CARLA 起動を確認しました（:2000）";
+            hint.textContent = jobEl.textContent;
+            await finishStep("sim_generate", { status: "completed", result_json: started });
+            await load();
+          } catch (e) {
+            const msg = "CARLA起動 に失敗しました: " + e.message;
+            jobEl.textContent = msg;
+            hint.textContent = msg;
+          } finally {
+            if (btn) { btn.disabled = false; btn.textContent = idle; }
+          }
+        }
+        const startBtn = document.getElementById("act-carla-start");
+        if (startBtn) startBtn.onclick = () => runCarlaLaunch(["server"], startBtn);
+        const miningBtn = document.getElementById("act-carla-mining");
+        if (miningBtn) miningBtn.onclick = () => runCarlaLaunch(["mining_sim"], miningBtn);
+        const stackBtn = document.getElementById("act-carla-stack");
+        if (stackBtn) stackBtn.onclick = () => runCarlaLaunch(["server", "mining_sim"], stackBtn);
+        const stopBtn = document.getElementById("act-carla-stop");
+        if (stopBtn) {
+          stopBtn.onclick = async () => {
+            const idle = stopBtn.textContent;
+            try {
+              await runCatalog("/carla/stop", { components: ["server", "mining_sim"] }, "CARLA停止", stopBtn, idle, 60, "sim_generate");
+              await refreshCarlaStatus();
+            } catch (_) {}
+          };
+        }
+        const hintBtn = document.getElementById("act-carla-hint");
+        if (hintBtn) {
+          hintBtn.onclick = async () => {
+            try {
+              const h = await fetch("/api/carla/record-hint").then((r) => r.json());
+              const pre = document.getElementById("act-carla-cmd");
+              if (pre) pre.textContent = (h.command || "") + "\n\n" + (h.note || "");
+            } catch (e) {
+              document.getElementById("hint").textContent = e.message;
+            }
+          };
+        }
+        const carlaImp = document.getElementById("act-carla-import");
+        if (carlaImp) {
+          carlaImp.onclick = async () => {
+            const src = (bagSel && bagSel.value) || "";
+            if (!src) {
+              document.getElementById("hint").textContent = "CARLA bag を選んでください";
+              return;
+            }
+            const mid = ((document.getElementById("act-carla-mid") || {}).value || "").trim();
+            const idle = carlaImp.textContent;
+            try {
+              await runCatalog("/carla/import", {
+                source: src,
+                mission_id: mid || null,
+                note: "portal carla import",
+              }, "CARLA取込", carlaImp, idle, 120, "sim_generate");
+              await load();
+            } catch (_) {}
+          };
+        }
+      }
+      const missionSel = document.getElementById("act-mission");
+      if (missionSel) {
+        const list = opts.missions || [];
+        missionSel.innerHTML = optList(
+          list,
+          "mission_id",
+          (it) => it.mission_id + " / 画像 " + (it.cameras || 0) + " / ラベル " + (it.labeled || 0),
+          list.length ? "選んでください" : "先に取込を実行してください"
+        );
+      }
+      paintHostBadge(opts.host || (data && data.host) || (dash && dash.host));
+      const dsSel = document.getElementById("act-ds");
+      if (dsSel) {
+        const list = opts.datasets || [];
+        dsSel.innerHTML = optList(
+          list,
+          "dataset_version_id",
+          (it) => {
+            const shortId = String(it.dataset_version_id || "").slice(0, 18);
+            return (it.task || "?") + " · " + (it.name || it.dataset_id) + " v" + it.version
+              + " · " + when(it.created_at) + " · " + shortId;
+          },
+          list.length ? "選んでください" : "先にデータセットを生成してください"
+        );
+      }
+      const runSel = document.getElementById("act-run");
+      if (runSel) {
+        const runs = opts.runs || [];
+        runSel.innerHTML = optList(
+          runs,
+          "run_id",
+          (it) => {
+            const m = metricLine(it.metrics_json);
+            const shortId = String(it.run_id || "").slice(0, 12);
+            return (it.task || "?") + " · " + (it.stage || "") + " · " + m
+              + " · " + when(it.created_at) + " · " + shortId + "…";
+          },
+          runs.length ? "選んでください" : "先に学習を実行してください"
+        );
+      }
+      const modelSel = document.getElementById("act-model");
+      const stageSel = document.getElementById("act-stage");
+      const lightKind = document.getElementById("act-light-kind");
+      function fillModels() {
+        if (!modelSel) return;
+        let list = (opts.models || []).filter((m) => PACKABLE[m.status]);
+        const stage = stageSel ? stageSel.value : "";
+        const policy = (opts.stage_policy || {})[stage];
+        if (policy && policy.allowed_artifacts && (s.id === "package_sync" || s.id === "lighten")) {
+          const allow = {};
+          (policy.allowed_artifacts || []).forEach((k) => { allow[k] = 1; });
+          if (s.id === "package_sync") {
+            list = list.filter((m) => allow[m.artifact_kind]);
+          }
+        }
+        modelSel.innerHTML = optList(
+          list,
+          "model_id",
+          (it) => (it.name || "") + " " + (it.version || "") + " / " + (it.artifact_kind || "?") + " / " + (it.status || "") + " / " + it.model_id,
+          list.length ? "選んでください" : (s.id === "package_sync" ? "この段に適合するモデルがありません（工程10で軽量化）" : "ゲートに合格したモデルがありません")
+        );
+      }
+      function syncLightKind() {
+        if (!lightKind || !stageSel) return;
+        const stage = stageSel.value;
+        const policy = (opts.stage_policy || {})[stage] || {};
+        const allow = policy.allowed_artifacts || [];
+        [...lightKind.options].forEach((o) => {
+          o.disabled = allow.length > 0 && allow.indexOf(o.value) < 0;
+        });
+        if (lightKind.selectedOptions[0] && lightKind.selectedOptions[0].disabled) {
+          const first = [...lightKind.options].find((o) => !o.disabled);
+          if (first) lightKind.value = first.value;
+        }
+        if (stage === "S1" && allow.indexOf("adapter") >= 0) lightKind.value = "adapter";
+        const help = document.getElementById("act-light-help");
+        if (help) help.textContent = stage + " 許可: " + (allow.join(", ") || "—");
+      }
+      fillModels();
+      if (stageSel) {
+        stageSel.onchange = () => {
+          fillModels();
+          syncLightKind();
+        };
+      }
+      syncLightKind();
+      const pkgSel = document.getElementById("act-pkg");
+      if (pkgSel) {
+        const list = opts.packages || [];
+        pkgSel.innerHTML = optList(
+          list,
+          "package_id",
+          (it) => it.package_id + " / " + (it.target_stage || ""),
+          list.length ? "選んでください" : "先にパッケージを作ってください"
+        );
+      }
+      const dsMissionSel = document.getElementById("act-dsmission");
+      if (dsMissionSel && dsMissionSel.tagName === "SELECT") {
+        const mlist = opts.missions || [];
+        const rows = ['<option value="">（任意 / 全ミッション）</option>'];
+        mlist.forEach((it) => {
+          const id = it.mission_id;
+          if (!id) return;
+          rows.push(
+            '<option value="' + esc(id) + '">' + esc(id + " / samples " + (it.samples || 0)) + "</option>"
+          );
+        });
+        dsMissionSel.innerHTML = rows.join("");
+        if (lastResult.mission_id) dsMissionSel.value = lastResult.mission_id;
+      }
+      const rigSel = document.getElementById("act-rig");
+      const rigWrap = document.getElementById("act-rig-wrap");
+      if (rigSel) {
+        const rigs = opts.autoe2e_rigs || [];
+        rigSel.innerHTML =
+          '<option value="">既定の rig</option>' +
+          rigs.map((r) => '<option value="' + esc(r.id) + '">' + esc(r.label || r.id) + "</option>").join("");
+        const town = rigs.find((r) => String(r.id).indexOf("carla-town01") >= 0);
+        if (town) rigSel.value = town.id;
+      }
+      const taskSel = document.getElementById("act-task");
+      if (taskSel) {
+        if (opts.suggested_task) {
+          taskSel.value = opts.suggested_task;
+          const meta = TASK_META[opts.suggested_task];
+          if (meta) {
+            applyPrefill("act-dsid", meta.id);
+            applyPrefill("act-name", meta.name);
+          }
+        }
+        const hintAe = document.getElementById("act-autoe2e-hint");
+        function syncAutoe2eHint() {
+          const isAe = taskSel.value === "autoe2e";
+          if (rigWrap) rigWrap.style.display = isAe ? "" : "none";
+          if (!hintAe) return;
+          if (!isAe) {
+            hintAe.textContent = "知覚タスクはラベル必須。e2e は cmd_vel。autoe2e は Autoware 切出し＋GPU host worker。";
+            return;
+          }
+          hintAe.textContent = "autoe2e 前提を確認中…";
+          fetch("/api/autoe2e/status").then((r) => r.ok ? r.json() : null).then((st) => {
+            if (!st) { hintAe.textContent = "autoe2e status 取得失敗"; return; }
+            const checks = st.checks || [];
+            const bad = checks.filter((c) => !c.ok);
+            const lines = checks.map((c) => (c.ok ? "✓ " : "✗ ") + c.name + ": " + (c.detail || "")).join(" | ");
+            hintAe.textContent = st.ok
+              ? ("AutoE2E 前提 OK。mission 必須。 " + lines)
+              : ("未準備: " + bad.map((c) => c.name).join(", ") + " — " + lines + "（docs/autoe2e.md）");
+          }).catch(() => { hintAe.textContent = "autoe2e status 取得失敗"; });
+        }
+        taskSel.onchange = () => {
+          const m = TASK_META[taskSel.value];
+          if (m) {
+            applyPrefill("act-dsid", m.id);
+            applyPrefill("act-name", m.name);
+          }
+          syncAutoe2eHint();
+        };
+        syncAutoe2eHint();
+      }
+      applyPrefill("act-inbox", lastResult.mission_id);
+      applyPrefill("act-mid", lastResult.mission_id);
+      applyPrefill("act-mission", lastResult.mission_id);
+      applyPrefill("act-dsmission", lastResult.mission_id);
+      const toolSel = document.getElementById("act-tool");
+      const kindSel = document.getElementById("act-kind");
+      const jsonlIn = document.getElementById("act-jsonl");
+      const help = document.getElementById("act-tool-help");
+      function syncAnnotateTool() {
+        if (!toolSel) return;
+        const meta = ANNOTATE_TOOL_META[toolSel.value] || ANNOTATE_TOOL_META.labelstudio;
+        if (kindSel && (kindSel.value === "auto" || !kindSel.value)) kindSel.value = "auto";
+        go.textContent = meta.go;
+        const mid = (document.getElementById("act-mission") || {}).value || lastResult.mission_id || "M-AVBAG-001";
+        if (jsonlIn && !jsonlIn.dataset.touched) jsonlIn.value = "data/annotate/" + mid + "/export.jsonl";
+        if (help) {
+          if (toolSel.value === "salt") help.textContent = "点群を data\\\\annotate\\\\" + mid + "\\\\lidar に出します。WSL の SALT GUI で塗って export.jsonl を戻してください。";
+          else if (toolSel.value === "xtreme1") help.textContent = "画像と点群（.pcd）を出して Xtreme1 http://127.0.0.1:8190 を開きます。";
+          else help.textContent = "カメラを Label Studio http://127.0.0.1:8081 に投入します。";
+        }
+      }
+      if (toolSel) {
+        if (lastResult.tool && ANNOTATE_TOOL_META[lastResult.tool]) toolSel.value = lastResult.tool;
+        toolSel.onchange = syncAnnotateTool;
+        syncAnnotateTool();
+      }
+      if (jsonlIn) jsonlIn.oninput = () => { jsonlIn.dataset.touched = "1"; };
+      const importBtn = document.getElementById("act-import");
+      if (importBtn) {
+        importBtn.onclick = async () => {
+          const path = (jsonlIn && jsonlIn.value.trim()) || "";
+          if (!path) {
+            document.getElementById("hint").textContent = "jsonl のパスを入れてください";
+            return;
+          }
+          const idle = importBtn.textContent;
+          const tool = (toolSel && toolSel.value) || "salt";
+          try {
+            await runCatalog("/annotate/import-jsonl", { path: path, tool: tool === "labelstudio" ? "salt" : tool }, "結果取込", importBtn, idle, 60, "annotate");
+          } catch (_) {}
+        };
+      }
+      applyPrefill("act-ds", lastResult.dataset_version_id);
+      applyPrefill("act-run", lastResult.run_id);
+      applyPrefill("act-model", lastResult.model_id);
+      applyPrefill("act-pkg", lastResult.package_id);
+
+      const nextBtn = document.getElementById("act-next");
+      if (nextBtn) {
+        nextBtn.onclick = () => {
+          if (s.id === "sim_generate") selected = "collect";
+          else if (s.id === "collect") selected = "ingest";
+          else if (s.id === "annotate") selected = "label_review";
+          else if (s.id === "label_review") selected = "dataset";
+          else if (s.id === "lighten") selected = "package_sync";
+          view = "flow";
+          render();
+        };
+      }
+      const skipE2e = document.getElementById("act-skip-e2e");
+      if (skipE2e) {
+        skipE2e.onclick = () => {
+          selected = "dataset";
+          view = "flow";
+          render();
+        };
+      }
+      function refreshMissionReady() {
+        const box = document.getElementById("act-mission-ready");
+        const midEl = document.getElementById("act-dsmission");
+        const taskEl = document.getElementById("act-task");
+        if (!box || !midEl) return;
+        const mid = (midEl.value || "").trim();
+        const task = taskEl ? taskEl.value : "";
+        if (task !== "autoe2e") {
+          box.textContent = "";
+          return;
+        }
+        if (!mid) {
+          box.textContent = "AutoE2E にはミッション選択が必要です。";
+          return;
+        }
+        box.textContent = "ミッション " + mid + " の AutoE2E 可否を確認中…";
+        fetch("/api/missions/" + encodeURIComponent(mid) + "/autoe2e")
+          .then((r) => r.ok ? r.json() : null)
+          .then((ae) => {
+            if (!ae) {
+              box.textContent = "ミッション " + mid + " の AutoE2E 判定を取得できませんでした。";
+              return;
+            }
+            box.textContent = ae.ready
+              ? ("AutoE2E ready · frames≈" + (ae.frames || "?") + " · max samples≈" + (ae.max_samples || "?"))
+              : ("AutoE2E 不可: " + ((ae.reasons || []).join("; ") || "理由不明"));
+          })
+          .catch(() => {
+            box.textContent = "ミッション " + mid + " の AutoE2E 判定を取得できませんでした。";
+          });
+      }
+      if (dsMissionSel && dsMissionSel.tagName === "SELECT") {
+        dsMissionSel.onchange = refreshMissionReady;
+      }
+      if (taskSel) {
+        taskSel.addEventListener("change", refreshMissionReady);
+      }
+      refreshMissionReady();
+      const openData = document.getElementById("act-open-data");
+      if (openData) openData.onclick = () => { view = "data"; render(); };
+      const dumpBtn = document.getElementById("act-dump");
+      if (dumpBtn) {
+        dumpBtn.onclick = async () => {
+          const missionId = document.getElementById("act-mission").value;
+          if (!missionId) {
+            document.getElementById("hint").textContent = "ミッションを選んでください";
+            return;
+          }
+          const idle = dumpBtn.textContent;
+          try {
+            await runCatalog("/annotate/init", { mission_id: missionId, kind: "both", tool: "xtreme1" }, "確認用ダンプ", dumpBtn, idle, 90, "label_review");
+            window.open("http://127.0.0.1:8190", "_blank", "noopener");
+          } catch (_) {}
+        };
+      }
+
+      go.onclick = async () => {
+        const idle = go.textContent;
+        try {
+          if (s.id === "sim_generate") {
+            const mid = ((document.getElementById("act-inbox") || {}).value || "").trim();
+            if (!mid) {
+              throw new Error("確認する inbox ミッションを選ぶか、実機のみなら「工程2へ」でスキップしてください");
+            }
+            await runCatalog(
+              "/pipeline/sim-generate",
+              { action: "ack", note: "operator ack", mission_id: mid },
+              "シミュ確認",
+              go,
+              idle,
+              30,
+              "sim_generate"
+            );
+            return;
+          }
+          if (s.id === "collect") {
+            await load();
+            selected = "collect";
+            view = "flow";
+            render();
+            return;
+          }
+          if (s.id === "ingest") {
+            const typed = (document.getElementById("act-mid").value || "").trim();
+            const folder = typed || document.getElementById("act-inbox").value;
+            if (!folder) throw new Error("inbox のフォルダを選ぶか、名前を入力してください");
+            lastResult.mission_id = folder;
+            await runCatalog("/ingest", { path: "/data/inbox/" + folder, source_type: document.getElementById("act-source").value }, "取込", go, idle, 90, "ingest");
+            return;
+          }
+          if (s.id === "data_qa") {
+            const missionId = document.getElementById("act-mission").value;
+            if (!missionId) throw new Error("ミッションを選んでください");
+            lastResult.mission_id = missionId;
+            await runCatalog("/data-qa", { mission_id: missionId, confirm: true }, "データ確認", go, idle, 60, "data_qa");
+            return;
+          }
+          if (s.id === "annotate") {
+            const missionId = document.getElementById("act-mission").value;
+            if (!missionId) throw new Error("ミッションを選んでください");
+            lastResult.mission_id = missionId;
+            const tool = document.getElementById("act-tool").value;
+            await runCatalog("/annotate/init", {
+              mission_id: missionId,
+              kind: document.getElementById("act-kind").value,
+              tool: tool,
+            }, "アノテ投入", go, idle, 90, "annotate");
+            const meta = ANNOTATE_TOOL_META[tool];
+            if (meta && meta.url) window.open(meta.url, "_blank", "noopener");
+            return;
+          }
+          if (s.id === "label_review") {
+            const missionId = document.getElementById("act-mission").value;
+            if (!missionId) throw new Error("ミッションを選んでください");
+            lastResult.mission_id = missionId;
+            await runCatalog("/label-review", { mission_id: missionId, confirm: true }, "ラベル確認", go, idle, 60, "label_review");
+            return;
+          }
+          if (s.id === "dataset") {
+            const datasetId = document.getElementById("act-dsid").value.trim();
+            if (!datasetId) throw new Error("データセット ID を入れてください");
+            const task = document.getElementById("act-task").value;
+            const dsMission = document.getElementById("act-dsmission").value.trim();
+            if (task === "autoe2e" && !dsMission) throw new Error("autoe2e はミッション ID が必要です");
+            const rigEl = document.getElementById("act-rig");
+            const autoe2eRig = (task === "autoe2e" && rigEl && rigEl.value) ? rigEl.value.trim() : null;
+            const body = {
+              dataset_id: datasetId,
+              name: document.getElementById("act-name").value.trim() || datasetId,
+              task: task,
+              mission_id: dsMission || null,
+            };
+            if (autoe2eRig) body.autoe2e_rig = autoe2eRig;
+            await runCatalog("/datasets/build", body, "データセット生成", go, idle, task === "autoe2e" ? 1800 : 90, "dataset");
+            return;
+          }
+          if (s.id === "train") {
+            const dsSel = document.getElementById("act-ds");
+            const ds = dsSel.value;
+            if (!ds) throw new Error("データセット版を選んでください");
+            const dsLabel = ((dsSel.options[dsSel.selectedIndex] || {}).textContent || "").toLowerCase();
+            const longTrain = dsLabel.indexOf("autoe2e") >= 0;
+            // autoe2e はホスト GPU・長時間。2s×3600 ≒ 2h
+            await runCatalog(
+              "/train",
+              { dataset_version_id: ds, stage: document.getElementById("act-stage").value },
+              "学習",
+              go,
+              idle,
+              longTrain ? 3600 : 180,
+              "train"
+            );
+            return;
+          }
+          if (s.id === "gate") {
+            const runId = document.getElementById("act-run").value;
+            if (!runId) throw new Error("学習 run を選んでください");
+            const gateName = document.getElementById("act-gate").value;
+            // smoke は閾値のみ緩め、合格後の status は staging（梱包可能）にする
+            const targetStatus = gateName === "smoke" ? "staging" : gateName;
+            await runCatalog("/gate", {
+              run_id: runId,
+              gate_name: gateName,
+              target_status: targetStatus,
+              mission_mode: "training",
+            }, "ゲート", go, idle, 90, "gate");
+            return;
+          }
+          if (s.id === "lighten") {
+            const modelId = document.getElementById("act-model").value;
+            if (!modelId) throw new Error("モデルを選んでください");
+            await runCatalog("/models/export", {
+              model_id: modelId,
+              kind: document.getElementById("act-light-kind").value,
+              target_stage: document.getElementById("act-stage").value,
+            }, "軽量化", go, idle, 180, "lighten");
+            return;
+          }
+          if (s.id === "package_sync") {
+            const modelId = document.getElementById("act-model").value;
+            const vid = (document.getElementById("act-vid").value || "").trim() || "UGV-01";
+            if (!modelId) throw new Error("モデルを選んでください");
+            const pkgJob = await runCatalog("/packages", {
+              model_id: modelId,
+              target_stage: document.getElementById("act-stage").value,
+            }, "パッケージ", go, idle, 90, "package_sync");
+            let packageId = lastResult.package_id;
+            if (pkgJob && pkgJob.result_json) {
+              const rj = typeof pkgJob.result_json === "string" ? JSON.parse(pkgJob.result_json) : pkgJob.result_json;
+              if (rj && rj.package_id) packageId = rj.package_id;
+            }
+            if (!packageId) throw new Error("パッケージ ID が取れませんでした");
+            go.disabled = true;
+            go.textContent = "同期中…";
+            const started = await postJson("/sync", { package_id: packageId, vehicle_id: vid });
+            rememberResult(started);
+            const tx = started.tx_id;
+            document.getElementById("job").textContent = "同期 " + tx + " を送信中…";
+            let last = started;
+            for (let i = 0; i < 200; i++) {
+              last = await postJson("/sync/" + encodeURIComponent(tx) + "/chunk", {});
+              document.getElementById("job").textContent =
+                "同期 " + tx + ": " + last.status + " " + (last.bytes_sent || 0) + "/" + (last.size_bytes || 0);
+              document.getElementById("hint").textContent = document.getElementById("job").textContent;
+              if (last.done) break;
+            }
+            rememberResult(last);
+            if (!last.done) {
+              await finishStep("package_sync", {
+                status: "timeout",
+                error: "同期が完了しませんでした（部分送信の可能性）",
+                result_json: last,
+              });
+              throw new Error("同期が完了しませんでした。tx=" + tx);
+            }
+            if (last.delivery_path) {
+              document.getElementById("hint").textContent =
+                "同期完了: " + last.delivery_path + "（車両 inbox）";
+            }
+            await finishStep("package_sync", { status: "completed", result_json: last });
+            return;
+          }
+        } catch (e) {
+          document.getElementById("hint").textContent = e.message;
+          document.getElementById("job").textContent = e.message;
+        } finally {
+          go.disabled = false;
+          go.textContent = idle;
+        }
+      };
+    }
+
+    function renderFlow() {
+      const phases = data.phases || ["取得", "教師", "学習", "配備"];
+      const phaseRow = document.getElementById("phase-row");
+      if (phaseRow) {
+        phaseRow.innerHTML = phases.map((p) => {
+          const n = (data.steps || []).filter((s) => s.phase === p).length;
+          return "<span>" + esc(p) + "（" + n + "）</span>";
+        }).join("");
+      }
+      const flow = document.getElementById("flow");
+      flow.innerHTML = "";
+      data.steps.forEach((s) => {
+        const el = document.createElement("div");
+        el.className = "step" + (s.id === selected ? " active" : "") + (s.id === data.hint_step ? " next" : "");
+        let badge = s.done ? "データあり" : "未実施";
+        let badgeCls = s.done ? "ok" : "";
+        if (s.optional && !s.done) {
+          badge = "任意";
+          badgeCls = "warn";
+        }
+        el.innerHTML =
+          '<div class="num">工程 ' + s.n + (s.phase ? " · " + esc(s.phase) : "") + "</div>" +
+          "<h2>" + esc(s.title) + "</h2>" +
+          '<div class="metric">' + s.count + "</div>" +
+          '<div class="unit">' + esc(s.unit) + "</div>" +
+          '<span class="badge ' + badgeCls + '">' + badge + "</span>";
+        el.onclick = () => { selected = s.id; render(); };
+        flow.appendChild(el);
+      });
+      const s = data.steps.find((x) => x.id === selected) || data.steps[0];
+      document.getElementById("detail").innerHTML = stepFormHtml(s);
+      const gen = ++formGen;
+      bindStepForm(s, gen);
+      const job = data.latest_job;
+      document.getElementById("job").textContent = job
+        ? ("最新ジョブ: " + job.kind + " / " + job.status + " / " + job.job_id)
+        : "まだジョブはありません。";
+      const box = document.getElementById("integ");
+      box.innerHTML = "";
+      const integ = data.integrations || {};
+      Object.keys(INTEG_NAMES).forEach((key) => {
+        const info = integ[key] || { ok: false, wired: false, detail: "不明" };
+        const isCore = info.core !== undefined ? info.core : CORE_TOOLS.indexOf(key) >= 0;
+        if (!isCore && !info.ok) return;
+        const pill = info.ok
+          ? (info.wired ? '<span class="pill on">データ連動</span>' : '<span class="pill off">起動のみ</span>')
+          : '<span class="pill down">未接続</span>';
+        const hub = OSS_BY_KEY[key];
+        const role = hub ? '<p style="margin-top:6px;color:var(--muted)">' + esc(hub.role) + "</p>" : "";
+        const open = hub && hub.ui && hub.url
+          ? '<a class="oss-open ext" href="' + esc(hub.url) + '" target="_blank" rel="noreferrer">' + esc(hub.name) + " を開く</a>"
+          : (hub && !hub.ui ? '<span class="oss-open muted">UI なし · ' + esc(hub.url) + "</span>" : "");
+        const el = document.createElement("article");
+        el.innerHTML = "<h3>" + esc(INTEG_NAMES[key]) + " " + pill + "</h3><p>" + esc(info.detail || "") + "</p>" + role + open;
+        box.appendChild(el);
+      });
+      renderOssStrip();
+      renderOssToolCards();
+    }
+
+    async function runJobDemo(url, btn, idleLabel, tries) {
+      btn.disabled = true;
+      btn.textContent = "実行中…";
+      const maxTries = tries || 40;
+      try {
+        const started = await fetch(url, { method: "POST" }).then((r) => r.json());
+        const id = started.job_id;
+        for (let i = 0; i < maxTries; i++) {
+          await new Promise((x) => setTimeout(x, 2000));
+          const job = await fetch("/api/jobs/" + id).then((r) => r.json());
+          document.getElementById("hint").textContent = idleLabel + ": " + job.status;
+          if (job.status === "completed" || job.status === "failed") break;
+        }
+        await load();
+      } catch (e) {
+        document.getElementById("hint").textContent = idleLabel + "に失敗しました: " + e;
+      } finally {
+        btn.disabled = false;
+        btn.textContent = idleLabel;
+      }
+    }
+
+    document.getElementById("tab-dash").onclick = () => { view = "dash"; render(); };
+    document.getElementById("tab-data").onclick = () => { view = "data"; render(); };
+    document.getElementById("tab-flow").onclick = () => { view = "flow"; render(); };
+    document.getElementById("tab-iss").onclick = () => { view = "issues"; render(); };
+    document.getElementById("iss-form").onsubmit = async (ev) => {
+      ev.preventDefault();
+      const modelId = document.getElementById("iss-model").value;
+      const title = document.getElementById("iss-title").value.trim();
+      if (!modelId || !title) {
+        document.getElementById("hint").textContent = "モデルとタイトルは必須です。";
+        return;
+      }
+      const btn = ev.target.querySelector("button[type=submit]");
+      btn.disabled = true;
+      try {
+        const res = await fetch("/api/issues", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            model_id: modelId,
+            title: title,
+            description: document.getElementById("iss-desc").value,
+            severity: document.getElementById("iss-sev").value,
+            category: document.getElementById("iss-cat").value,
+            vehicle_id: document.getElementById("iss-vehicle").value || null,
+            assignee: document.getElementById("iss-assignee").value || null,
+          }),
+        });
+        if (!res.ok) {
+          document.getElementById("hint").textContent = "起票に失敗: " + (await res.text());
+          return;
+        }
+        const created = await res.json();
+        selectedIssueId = created.issue_id;
+        selectedIssue = created;
+        document.getElementById("iss-title").value = "";
+        document.getElementById("iss-desc").value = "";
+        issueFilter = "active";
+        await loadIssues();
+        view = "issues";
+        render();
+        document.getElementById("hint").textContent = "課題を起票しました: " + created.issue_id;
+      } catch (e) {
+        document.getElementById("hint").textContent = "起票に失敗: " + e;
+      } finally {
+        btn.disabled = false;
+      }
+    };
+    document.getElementById("demo").onclick = () =>
+      runJobDemo("/api/demo", document.getElementById("demo"), "知覚デモを一巡させる", 40);
+    document.getElementById("demo-e2e").onclick = () =>
+      runJobDemo("/api/demo-e2e", document.getElementById("demo-e2e"), "E2Eデモ", 40);
+    document.getElementById("demo-yolox").onclick = () =>
+      runJobDemo("/api/demo-yolox", document.getElementById("demo-yolox"), "YOLOXデモ", 240);
+    document.getElementById("demo-rosbag").onclick = () =>
+      runJobDemo("/api/demo-rosbag", document.getElementById("demo-rosbag"), "rosbag2デモ", 300);
+    document.getElementById("refresh").onclick = load;
+    load().catch((e) => {
+      document.getElementById("hint").textContent =
+        "Catalog に接続できません。docker compose ps で catalog / worker を確認してください。 (" + e + ")";
+    });
+    setInterval(() => load().catch(() => {}), 8000);
+  </script>
+</body>
+</html>
