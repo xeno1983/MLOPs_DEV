@@ -1,5 +1,7 @@
 import { Anchor, Badge, Box, Group, Text, Tooltip } from "@mantine/core";
+import { IconActivityHeartbeat, IconCircleFilled } from "@tabler/icons-react";
 import { HostBadge } from "@/components/ops/HostBadge";
+import { IconWell } from "@/components/ops/IconWell";
 import { OSS_HUB, ossStatusLabel } from "@/api/ossHub";
 import type { HostStatus, IntegrationInfo } from "@/api/client";
 
@@ -15,6 +17,9 @@ export function SystemHealth({ host, integrations }: Props) {
     <Box className="ugv-panel" p="sm">
       <Group justify="space-between" wrap="wrap" gap="sm" align="center">
         <Group gap="sm" wrap="wrap" align="center">
+          <IconWell tone="steel" size="sm">
+            <IconActivityHeartbeat size={14} stroke={1.8} />
+          </IconWell>
           <Text className="ugv-kicker" style={{ marginRight: 4 }}>
             システム状態
           </Text>
@@ -29,17 +34,7 @@ export function SystemHealth({ host, integrations }: Props) {
                 size="md"
                 variant="outline"
                 color={color}
-                leftSection={
-                  <span
-                    style={{
-                      width: 7,
-                      height: 7,
-                      borderRadius: 2,
-                      background: "currentColor",
-                      display: "inline-block",
-                    }}
-                  />
-                }
+                leftSection={<IconCircleFilled size={8} />}
                 styles={{ root: { borderRadius: 4, background: "var(--panel)" } }}
               >
                 {t.name}

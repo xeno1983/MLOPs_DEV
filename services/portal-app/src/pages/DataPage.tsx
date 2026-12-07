@@ -2,17 +2,26 @@ import { useEffect, useMemo, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { Box, Button, Group, SimpleGrid, Stack, Tabs, Text } from "@mantine/core";
 import {
+  IconCamera,
+  IconChartLine,
+  IconRadar2,
+  IconRoute,
+} from "@tabler/icons-react";
+import {
   catalogApi,
   type DataMission,
   type MissionPreview,
 } from "@/api/client";
 import { EmptyPlot, LidarPlot, PathPlot, SeriesPlot } from "@/components/ops/DataPlot";
+import { EmptyState } from "@/components/ops/EmptyState";
+import { IconWell } from "@/components/ops/IconWell";
 import {
   DatasetsInventory,
   DeliveriesInventory,
   ModelsInventory,
   SamplesInventory,
 } from "@/components/ops/InventoryTables";
+import { DATA_TAB_GLYPHS } from "@/visual/glyphs";
 
 type TabId = "missions" | "samples" | "datasets" | "models" | "deliveries";
 
@@ -155,9 +164,14 @@ function MissionsPanel() {
               ))}
             </Stack>
           ) : (
-            <Text size="sm" c="dimmed">
-              登録済みの走行データがありません。工程2で受け渡しフォルダへ置き、工程3でカタログ登録してください。
-            </Text>
+            <EmptyState
+              art="missions"
+              compact
+              title="走行データがまだありません"
+              body="工程2で受け渡しフォルダへ置き、工程3でカタログ登録するとここに一覧が出ます。"
+              actionLabel="工程2へ"
+              onAction={() => nav("/flow/collect")}
+            />
           )}
         </Box>
 
@@ -234,9 +248,12 @@ function MissionsPanel() {
       </SimpleGrid>
 
       <Box className="ugv-panel" p="md">
-        <Text fw={600} mb="sm">
-          カメラ
-        </Text>
+        <Group gap="sm" mb="sm">
+          <IconWell tone="steel" size="sm">
+            <IconCamera size={14} stroke={1.8} />
+          </IconWell>
+          <Text fw={600}>カメラ</Text>
+        </Group>
         {(preview?.cameras || []).length ? (
           <div className="ugv-thumbs">
             {(preview?.cameras || []).map((c) => (
@@ -250,17 +267,23 @@ function MissionsPanel() {
             ))}
           </div>
         ) : (
-          <Text size="sm" c="dimmed">
-            カメラ画像はありません。bag 取込後にここに出ます。
-          </Text>
+          <EmptyState
+            art="missions"
+            compact
+            title="カメラ画像はまだありません"
+            body="bag 取込後にここにサムネイルが出ます。"
+          />
         )}
       </Box>
 
       <SimpleGrid cols={{ base: 1, md: 2 }} spacing="md">
         <Box className="ugv-panel" p="md">
-          <Text fw={600} mb="sm">
-            操作・センサ時系列
-          </Text>
+          <Group gap="sm" mb="sm">
+            <IconWell tone="steel" size="sm">
+              <IconChartLine size={14} stroke={1.8} />
+            </IconWell>
+            <Text fw={600}>操作・センサ時系列</Text>
+          </Group>
           {(action?.points || []).length ? (
             <SeriesPlot points={action!.points!} keys={["speed", "steer"]} title="cmd_vel" />
           ) : (imu?.points || []).length ? (
@@ -272,9 +295,12 @@ function MissionsPanel() {
           )}
         </Box>
         <Box className="ugv-panel" p="md">
-          <Text fw={600} mb="sm">
-            LiDAR（上から見た点群）
-          </Text>
+          <Group gap="sm" mb="sm">
+            <IconWell tone="steel" size="sm">
+              <IconRadar2 size={14} stroke={1.8} />
+            </IconWell>
+            <Text fw={600}>LiDAR（上から見た点群）</Text>
+          </Group>
           {(lidar?.x || []).length ? (
             <LidarPlot x={lidar!.x || []} y={lidar!.y || []} />
           ) : (odom?.points || []).length ? (
@@ -302,25 +328,45 @@ export function DataPage() {
 
   return (
     <Stack gap="md" className="ugv-rise">
-      <Box>
-        <Text className="ugv-kicker" mb={4}>
-          一覧
-        </Text>
-        <Text className="ugv-brand" style={{ fontSize: "1.8rem" }}>
-          登録データの確認
-        </Text>
-        <Text size="sm" c="dimmed" mt={4}>
-          ダッシュボードの KPI から飛んできた項目を、ここで一覧確認できます。新規作成は各工程へ進めます。
-        </Text>
-      </Box>
+      <Group gap="sm" align="flex-start" wrap="nowrap">
+        <IconWell tone="signal" size="lg">
+          <IconRoute size={20} stroke={1.7} />
+        </IconWell>
+        <Box>
+          <Text className="ugv-kicker" mb={4}>
+            一覧
+          </Text>
+          <Text className="ugv-brand" style={{ fontSize: "1.8rem" }}>
+            登録データの確認
+          </Text>
+          <Text size="sm" c="dimmed" mt={4}>
+            ダッシュボードの KPI から飛んできた項目を、ここで一覧確認できます。新規作成は各工程へ進めます。
+          </Text>
+        </Box>
+      </Group>
 
       <Tabs value={tab} onChange={setTab} keepMounted={false}>
         <Tabs.List>
-          <Tabs.Tab value="samples">サンプル</Tabs.Tab>
-          <Tabs.Tab value="missions">走行データ</Tabs.Tab>
-          <Tabs.Tab value="datasets">データセット</Tabs.Tab>
-          <Tabs.Tab value="models">合格モデル</Tabs.Tab>
-          <Tabs.Tab value="deliveries">UGV 配送</Tabs.Tab>
+          {(
+            [
+              ["samples", "サンプル"],
+              ["missions", "走行データ"],
+              ["datasets", "データセット"],
+              ["models", "合格モデル"],
+              ["deliveries", "UGV 配送"],
+            ] as const
+          ).map(([value, label]) => {
+            const Glyph = DATA_TAB_GLYPHS[value];
+            return (
+              <Tabs.Tab
+                key={value}
+                value={value}
+                leftSection={Glyph ? <Glyph size={15} stroke={1.75} /> : undefined}
+              >
+                {label}
+              </Tabs.Tab>
+            );
+          })}
         </Tabs.List>
 
         <Tabs.Panel value="samples" pt="md">

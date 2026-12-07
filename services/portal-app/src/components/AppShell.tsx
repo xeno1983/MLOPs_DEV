@@ -1,8 +1,11 @@
 import { AppShell as MantineAppShell, Group, Text, Tabs, Stack, Box, Button } from "@mantine/core";
 import { Outlet, useLocation, useNavigate } from "react-router-dom";
+import { IconRefresh } from "@tabler/icons-react";
 import { HostBadge } from "@/components/ops/HostBadge";
 import { OssStrip } from "@/components/ops/OssStrip";
 import { ConsoleMenu } from "@/components/ops/ConsoleMenu";
+import { NAV_GLYPHS } from "@/visual/glyphs";
+import brandMark from "@/assets/brand-ugv.jpg";
 import type { HostStatus, IntegrationInfo } from "@/api/client";
 
 type Props = {
@@ -37,12 +40,15 @@ export function AppShell({ host, integrations, hint, hintTone = "next", onRefres
     <MantineAppShell padding="md" header={{ height: 84 }}>
       <MantineAppShell.Header className="ugv-panel-steel ugv-sticky-header" px="lg" py="sm" style={{ border: 0 }}>
         <Group justify="space-between" align="center" wrap="nowrap" gap="md">
-          <Box className="ugv-rise" style={{ minWidth: 0 }}>
-            <div className="ugv-kicker">On-prem field console</div>
-            <Text className="ugv-brand" style={{ fontSize: "clamp(1.8rem, 3.5vw, 2.4rem)", color: "var(--chrome-fg)" }}>
-              UGV MLOps
-            </Text>
-          </Box>
+          <Group className="ugv-rise" gap="sm" wrap="nowrap" style={{ minWidth: 0 }}>
+            <img className="ugv-brand-mark" src={brandMark} alt="" aria-hidden />
+            <Box style={{ minWidth: 0 }}>
+              <div className="ugv-kicker">On-prem field console</div>
+              <Text className="ugv-brand" style={{ fontSize: "clamp(1.8rem, 3.5vw, 2.4rem)", color: "var(--chrome-fg)" }}>
+                UGV MLOps
+              </Text>
+            </Box>
+          </Group>
           <Group className="ugv-rise ugv-rise-delay-1" gap="sm" wrap="nowrap" align="center">
             {!onDashboard ? <HostBadge host={host} /> : null}
             <ConsoleMenu onRefresh={onRefresh} />
@@ -54,11 +60,20 @@ export function AppShell({ host, integrations, hint, hintTone = "next", onRefres
         <Stack gap="md" className="ugv-rise ugv-rise-delay-2">
           <Tabs value={active} onChange={(v) => v && nav(v)} color="signal">
             <Tabs.List style={{ borderColor: "var(--line)", gap: 4 }}>
-              {TABS.map((t) => (
-                <Tabs.Tab key={t.path} value={t.path} px="md" py="sm">
-                  {t.label}
-                </Tabs.Tab>
-              ))}
+              {TABS.map((t) => {
+                const Glyph = NAV_GLYPHS[t.path];
+                return (
+                  <Tabs.Tab
+                    key={t.path}
+                    value={t.path}
+                    px="md"
+                    py="sm"
+                    leftSection={Glyph ? <Glyph size={16} stroke={1.75} /> : undefined}
+                  >
+                    {t.label}
+                  </Tabs.Tab>
+                );
+              })}
             </Tabs.List>
           </Tabs>
 
@@ -73,7 +88,13 @@ export function AppShell({ host, integrations, hint, hintTone = "next", onRefres
                     {hint || "読み込み中…"}
                   </Text>
                 </Box>
-                <Button variant="filled" color="signal" size="sm" onClick={onRefresh}>
+                <Button
+                  variant="filled"
+                  color="signal"
+                  size="sm"
+                  leftSection={<IconRefresh size={16} />}
+                  onClick={onRefresh}
+                >
                   更新
                 </Button>
               </Group>

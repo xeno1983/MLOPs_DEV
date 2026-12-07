@@ -1,6 +1,7 @@
 import { useMemo } from "react";
 import { Box, Text } from "@mantine/core";
 import type { PipelineStep } from "@/api/client";
+import { PHASE_GLYPHS } from "@/visual/glyphs";
 
 type Props = {
   steps: PipelineStep[];
@@ -78,7 +79,16 @@ export function PhaseStrip({ steps, phases, hintStepId, onSelectPhase }: Props) 
               onClick={() => jump(group.phase)}
               aria-label={`${group.phase} ${doneN}/${group.steps.length}${isHint ? " 推奨あり" : ""}`}
             >
-              <span className="ugv-phase-chip-index">{i + 1}</span>
+              {(() => {
+                const PhaseIcon = PHASE_GLYPHS[group.phase];
+                return PhaseIcon ? (
+                  <span className="ugv-phase-chip-glyph">
+                    <PhaseIcon size={15} stroke={1.8} />
+                  </span>
+                ) : (
+                  <span className="ugv-phase-chip-index">{i + 1}</span>
+                );
+              })()}
               <span className="ugv-phase-chip-body">
                 <span className="ugv-phase-chip-name">{group.phase}</span>
                 <span className="ugv-phase-chip-blurb">{PHASE_BLURB[group.phase] || ""}</span>

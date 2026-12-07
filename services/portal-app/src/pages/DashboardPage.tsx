@@ -1,10 +1,20 @@
 import { SimpleGrid, Stack, Text, Badge, Group, Box, Button } from "@mantine/core";
 import { useNavigate } from "react-router-dom";
+import {
+  IconArrowRight,
+  IconCircleCheck,
+  IconCircleX,
+  IconClock,
+  IconLoader2,
+} from "@tabler/icons-react";
 import { SystemHealth } from "@/components/ops/SystemHealth";
 import { TriageBand, type TriageItem } from "@/components/ops/TriageBand";
 import { PhaseStrip } from "@/components/ops/PhaseStrip";
 import { JobProgress } from "@/components/ops/JobProgress";
 import { ResultPanel } from "@/components/ops/ResultPanel";
+import { EmptyState } from "@/components/ops/EmptyState";
+import { IconWell } from "@/components/ops/IconWell";
+import { KPI_GLYPHS } from "@/visual/glyphs";
 import type { PipelineResponse, DashboardResponse } from "@/api/client";
 
 type Props = {
@@ -26,6 +36,13 @@ function statusJa(status?: string) {
   if (status === "running") return "実行中";
   if (status === "queued") return "待機";
   return status || "—";
+}
+
+function StatusIcon({ status }: { status?: string }) {
+  if (status === "completed") return <IconCircleCheck size={14} />;
+  if (status === "failed" || status === "timeout") return <IconCircleX size={14} />;
+  if (status === "running") return <IconLoader2 size={14} />;
+  return <IconClock size={14} />;
 }
 
 const KIND_TO_STEP: Record<string, string> = {
@@ -139,30 +156,42 @@ export function DashboardPage({ pipeline, dashboard }: Props) {
           成果指標
         </Text>
         <SimpleGrid cols={{ base: 2, sm: 4 }} spacing="sm">
-          {kpis.map((item) => (
-            <Box
-              key={item.label}
-              className="ugv-panel ugv-step-tile ugv-kpi"
-              p="sm"
-              role="button"
-              tabIndex={0}
-              style={{ cursor: "pointer" }}
-              onClick={() => nav(item.path)}
-              onKeyDown={(e) => {
-                if (e.key === "Enter" || e.key === " ") {
-                  e.preventDefault();
-                  nav(item.path);
-                }
-              }}
-            >
-              <Text className="ugv-brand" style={{ fontSize: "1.9rem" }}>
-                {Number(item.value || 0).toLocaleString("ja-JP")}
-              </Text>
-              <Text size="xs" c="dimmed" tt="uppercase" fw={600} style={{ letterSpacing: "0.08em" }}>
-                {item.label}
-              </Text>
-            </Box>
-          ))}
+          {kpis.map((item) => {
+            const Glyph = KPI_GLYPHS[item.label];
+            return (
+              <Box
+                key={item.label}
+                className="ugv-panel ugv-step-tile ugv-kpi"
+                p="sm"
+                role="button"
+                tabIndex={0}
+                style={{ cursor: "pointer" }}
+                onClick={() => nav(item.path)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" || e.key === " ") {
+                    e.preventDefault();
+                    nav(item.path);
+                  }
+                }}
+              >
+                <div className="ugv-kpi-row">
+                  {Glyph ? (
+                    <IconWell tone="steel" size="md">
+                      <Glyph size={18} stroke={1.7} />
+                    </IconWell>
+                  ) : null}
+                  <div>
+                    <Text className="ugv-brand ugv-kpi-value" style={{ fontSize: "1.9rem" }}>
+                      {Number(item.value || 0).toLocaleString("ja-JP")}
+                    </Text>
+                    <Text size="xs" c="dimmed" tt="uppercase" fw={600} style={{ letterSpacing: "0.08em" }}>
+                      {item.label}
+                    </Text>
+                  </div>
+                </div>
+              </Box>
+            );
+          })}
         </SimpleGrid>
       </div>
 
@@ -176,7 +205,13 @@ export function DashboardPage({ pipeline, dashboard }: Props) {
       <Box className="ugv-panel" p="md">
         <Group justify="space-between" mb="sm">
           <Text className="ugv-kicker">最近のジョブ</Text>
-          <Button variant="subtle" color="steel" size="compact-xs" onClick={() => nav("/flow")}>
+          <Button
+            variant="subtle"
+            color="steel"
+            size="compact-xs"
+            rightSection={<IconArrowRight size={12} />}
+            onClick={() => nav("/flow")}
+          >
             フローへ
           </Button>
         </Group>
@@ -216,6 +251,7 @@ export function DashboardPage({ pipeline, dashboard }: Props) {
                   size="sm"
                   color={j.status === "completed" ? "teal" : j.status === "failed" ? "red" : "orange"}
                   variant="filled"
+                  leftSection={<StatusIcon status={j.status} />}
                 >
                   {statusJa(j.status)}
                 </Badge>
@@ -223,9 +259,14 @@ export function DashboardPage({ pipeline, dashboard }: Props) {
             );
           })}
           {!recentJobs.length ? (
-            <Text size="sm" c="dimmed">
-              まだジョブがありません。
-            </Text>
+            <EmptyState
+              art="missions"
+              compact
+              title="まだジョブがありません"
+              body="11工程フローから最初の作業を始めると、ここに直近の実行結果が出ます。"
+              actionLabel="フローを開く"
+              onAction={() => nav("/flow")}
+            />
           ) : null}
         </Stack>
       </Box>

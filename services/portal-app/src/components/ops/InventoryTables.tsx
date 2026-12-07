@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { Box, Button, Group, Stack, Table, Text } from "@mantine/core";
 import { catalogApi } from "@/api/client";
+import { EmptyState } from "@/components/ops/EmptyState";
 
 function when(ts?: string | null): string {
   if (!ts) return "—";
@@ -153,9 +154,14 @@ export function SamplesInventory() {
             </Table.Tbody>
           </Table>
         ) : (
-          <Text size="sm" c="dimmed">
-            サンプルがありません。工程2〜3でデータを登録してください。
-          </Text>
+          <EmptyState
+            art="missions"
+            compact
+            title="サンプルがありません"
+            body="工程2〜3でデータを登録すると、ここに直近のファイルが出ます。"
+            actionLabel="工程3へ"
+            onAction={() => nav("/flow/ingest")}
+          />
         )}
       </Box>
     </Stack>
@@ -258,9 +264,14 @@ export function DatasetsInventory() {
             </Table.Tbody>
           </Table>
         ) : (
-          <Text size="sm" c="dimmed">
-            まだデータセット版がありません。工程7で作成してください。
-          </Text>
+          <EmptyState
+            art="missions"
+            compact
+            title="データセット版がありません"
+            body="工程7で学習用データセットを作成すると、ここに版一覧が出ます。"
+            actionLabel="工程7へ"
+            onAction={() => nav("/flow/dataset")}
+          />
         )}
       </Box>
     </Stack>
@@ -401,11 +412,18 @@ export function ModelsInventory() {
             </Table.Tbody>
           </Table>
         ) : (
-          <Text size="sm" c="dimmed">
-            {filter === "passed"
-              ? "合格モデルはまだありません。工程8→9を進めてください。"
-              : "モデルがありません。"}
-          </Text>
+          <EmptyState
+            art="missions"
+            compact
+            title={filter === "passed" ? "合格モデルはまだありません" : "モデルがありません"}
+            body={
+              filter === "passed"
+                ? "工程8で学習し、工程9の合格判定を通すとここに現れます。"
+                : "学習ジョブを実行するとモデルが一覧に出ます。"
+            }
+            actionLabel={filter === "passed" ? "工程8へ" : "工程8へ"}
+            onAction={() => nav("/flow/train")}
+          />
         )}
       </Box>
     </Stack>
@@ -536,11 +554,18 @@ export function DeliveriesInventory() {
             </Table.Tbody>
           </Table>
         ) : (
-          <Text size="sm" c="dimmed">
-            {filter === "acked"
-              ? "完了した配送はまだありません。工程11でパッケージを送ってください。"
-              : "配送記録がありません。"}
-          </Text>
+          <EmptyState
+            art="missions"
+            compact
+            title={filter === "acked" ? "完了した配送はまだありません" : "配送記録がありません"}
+            body={
+              filter === "acked"
+                ? "工程11でパッケージを送ると、ここに配送完了が残ります。"
+                : "車両への同期を開始すると履歴が出ます。"
+            }
+            actionLabel="工程11へ"
+            onAction={() => nav("/flow/package_sync")}
+          />
         )}
       </Box>
     </Stack>

@@ -1,4 +1,12 @@
 import { Badge, Box, Button, Group, Stack, Text } from "@mantine/core";
+import {
+  IconAlertTriangle,
+  IconArrowRight,
+  IconCircleCheck,
+  IconPlayerPlay,
+} from "@tabler/icons-react";
+import { EmptyState } from "@/components/ops/EmptyState";
+import { IconWell } from "@/components/ops/IconWell";
 
 export type TriageItem = {
   tone: "bad" | "warn";
@@ -39,17 +47,29 @@ export function TriageBand({
         style={{ position: "relative", zIndex: 1 }}
       >
         <Stack gap={8} style={{ flex: 1.4, minWidth: 260 }}>
-          <Text className="ugv-kicker">{nextTitle}</Text>
-          <Text fw={700} style={{ fontSize: "1.2rem", lineHeight: 1.35 }}>
-            {nextBody}
-          </Text>
+          <Group gap="sm" wrap="nowrap" align="flex-start">
+            <IconWell tone="signal" size="lg">
+              <IconPlayerPlay size={20} stroke={1.8} />
+            </IconWell>
+            <div style={{ minWidth: 0 }}>
+              <Text className="ugv-kicker">{nextTitle}</Text>
+              <Text fw={700} style={{ fontSize: "1.2rem", lineHeight: 1.35 }} mt={4}>
+                {nextBody}
+              </Text>
+            </div>
+          </Group>
           {nextMeta ? (
             <Text size="sm" c="dimmed" fw={500}>
               {nextMeta}
             </Text>
           ) : null}
           <Group gap="sm" mt={4}>
-            <Button color="signal" size="md" onClick={onAction}>
+            <Button
+              color="signal"
+              size="md"
+              rightSection={<IconArrowRight size={16} />}
+              onClick={onAction}
+            >
               {actionLabel}
             </Button>
             {secondaryLabel && onSecondary ? (
@@ -74,6 +94,9 @@ export function TriageBand({
               size="sm"
               color={items.length ? "red" : "teal"}
               variant={items.length ? "filled" : "light"}
+              leftSection={
+                items.length ? <IconAlertTriangle size={12} /> : <IconCircleCheck size={12} />
+              }
             >
               {items.length ? `${items.length} 件` : "なし"}
             </Badge>
@@ -96,15 +119,20 @@ export function TriageBand({
                     }
                   }}
                 >
-                  <Group justify="space-between" gap="xs" wrap="nowrap">
-                    <div>
-                      <Text size="sm" fw={700}>
-                        {a.title}
-                      </Text>
-                      <Text size="xs" c="dimmed">
-                        {a.body}
-                      </Text>
-                    </div>
+                  <Group justify="space-between" gap="xs" wrap="nowrap" align="flex-start">
+                    <Group gap="sm" wrap="nowrap" align="flex-start" style={{ flex: 1, minWidth: 0 }}>
+                      <IconWell tone={a.tone === "bad" ? "bad" : "wait"} size="sm">
+                        <IconAlertTriangle size={14} stroke={1.8} />
+                      </IconWell>
+                      <div style={{ minWidth: 0 }}>
+                        <Text size="sm" fw={700}>
+                          {a.title}
+                        </Text>
+                        <Text size="xs" c="dimmed">
+                          {a.body}
+                        </Text>
+                      </div>
+                    </Group>
                     {a.go ? (
                       <Badge size="sm" variant="outline" color="steel">
                         開く
@@ -115,9 +143,12 @@ export function TriageBand({
               ))}
             </Stack>
           ) : (
-            <Text size="sm" c="dimmed" fw={500}>
-              いま緊急で対応する項目はありません。
-            </Text>
+            <EmptyState
+              art="clear"
+              compact
+              title="緊急対応はなし"
+              body="いま緊急で対応する項目はありません。推奨工程から進められます。"
+            />
           )}
         </Box>
       </Group>

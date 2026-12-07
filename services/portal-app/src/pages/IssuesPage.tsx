@@ -10,12 +10,15 @@ import {
   Textarea,
   TextInput,
 } from "@mantine/core";
+import { IconAlertTriangle, IconFlag, IconPlus } from "@tabler/icons-react";
 import {
   catalogApi,
   type DeployedModel,
   type IssueRow,
   type IssuesResponse,
 } from "@/api/client";
+import { EmptyState } from "@/components/ops/EmptyState";
+import { IconWell } from "@/components/ops/IconWell";
 
 const CAT_JA: Record<string, string> = {
   false_positive: "誤検出",
@@ -181,18 +184,23 @@ export function IssuesPage() {
 
   return (
     <Stack gap="md" className="ugv-rise">
-      <Box>
-        <Text className="ugv-kicker" mb={4}>
-          課題
-        </Text>
-        <Text className="ugv-brand" style={{ fontSize: "1.8rem" }}>
-          モデル課題
-        </Text>
-        <Text size="sm" c="dimmed" mt={4}>
-          未解決 {active}（未着手 {counts.open || 0} / 対応中 {counts.in_progress || 0}）　解決{" "}
-          {counts.resolved || 0}　全 {counts.total || 0}
-        </Text>
-      </Box>
+      <Group gap="sm" align="flex-start" wrap="nowrap">
+        <IconWell tone={active > 0 ? "bad" : "ok"} size="lg">
+          {active > 0 ? <IconAlertTriangle size={20} stroke={1.7} /> : <IconFlag size={20} stroke={1.7} />}
+        </IconWell>
+        <Box>
+          <Text className="ugv-kicker" mb={4}>
+            課題
+          </Text>
+          <Text className="ugv-brand" style={{ fontSize: "1.8rem" }}>
+            モデル課題
+          </Text>
+          <Text size="sm" c="dimmed" mt={4}>
+            未解決 {active}（未着手 {counts.open || 0} / 対応中 {counts.in_progress || 0}）　解決{" "}
+            {counts.resolved || 0}　全 {counts.total || 0}
+          </Text>
+        </Box>
+      </Group>
 
       {error ? (
         <Text size="sm" c="red">
@@ -261,7 +269,7 @@ export function IssuesPage() {
               placeholder="再現条件、期待動作、関連サンプル ID など"
               minRows={3}
             />
-            <Button onClick={() => void create()} loading={busy}>
+            <Button leftSection={<IconPlus size={16} />} onClick={() => void create()} loading={busy}>
               課題を起票
             </Button>
           </Stack>
@@ -305,9 +313,12 @@ export function IssuesPage() {
                 </button>
               ))
             ) : (
-              <Text size="sm" c="dimmed">
-                該当する課題はありません。デプロイ済みモデルを選んで起票できます。
-              </Text>
+              <EmptyState
+                art="clear"
+                compact
+                title="該当する課題はありません"
+                body="デプロイ済みモデルを選んで起票できます。フィルタを切り替えると履歴も確認できます。"
+              />
             )}
           </Stack>
         </Box>
@@ -318,9 +329,12 @@ export function IssuesPage() {
           詳細と解決まで
         </Text>
         {!detail ? (
-          <Text size="sm" c="dimmed">
-            左の一覧から課題を選ぶと、状態遷移とタイムラインが出ます。
-          </Text>
+          <EmptyState
+            art="clear"
+            compact
+            title="課題を選んでください"
+            body="左の一覧から課題を選ぶと、状態遷移とタイムラインが出ます。"
+          />
         ) : (
           <Stack gap="sm">
             <div>

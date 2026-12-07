@@ -1,4 +1,5 @@
 import { Badge, Tooltip } from "@mantine/core";
+import { IconServer, IconServerOff } from "@tabler/icons-react";
 import type { HostStatus } from "@/api/client";
 
 type Props = {
@@ -23,6 +24,7 @@ export function HostBadge({ host }: Props) {
         variant="filled"
         color={alive ? (queued ? "yellow" : "teal") : "red"}
         className={!alive ? "ugv-host-pulse" : undefined}
+        leftSection={alive ? <IconServer size={16} /> : <IconServerOff size={16} />}
         styles={{
           root: {
             textTransform: "uppercase",

@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useRef } from "react";
 import { Badge, Box, Group, Stack, Text, Tooltip } from "@mantine/core";
+import { IconCheck, IconCircleDot, IconDiamond } from "@tabler/icons-react";
 import type { PipelineStep } from "@/api/client";
+import { PHASE_GLYPHS, STEP_GLYPHS } from "@/visual/glyphs";
 
 type Props = {
   steps: PipelineStep[];
@@ -126,7 +128,16 @@ export function FlowRail({ steps, phases, selectedId, hintStepId, onSelect }: Pr
               aria-current={isActive ? "true" : undefined}
               aria-label={`${group.phase} ${doneN}/${group.steps.length}${isHint ? " 推奨あり" : ""}`}
             >
-              <span className="ugv-phase-chip-index">{i + 1}</span>
+              {(() => {
+                const PhaseIcon = PHASE_GLYPHS[group.phase];
+                return PhaseIcon ? (
+                  <span className="ugv-phase-chip-glyph">
+                    <PhaseIcon size={15} stroke={1.8} />
+                  </span>
+                ) : (
+                  <span className="ugv-phase-chip-index">{i + 1}</span>
+                );
+              })()}
               <span className="ugv-phase-chip-body">
                 <span className="ugv-phase-chip-name">{group.phase}</span>
                 <span className="ugv-phase-chip-blurb">{PHASE_BLURB[group.phase] || ""}</span>
@@ -144,11 +155,14 @@ export function FlowRail({ steps, phases, selectedId, hintStepId, onSelect }: Pr
 
       <Group justify="space-between" wrap="wrap" gap="xs" mb={10} mt={4}>
         <Text size="xs" c="dimmed" fw={600}>
-                      全体 {doneCount}/{total} · 状態は色・記号・文言で表示
+          全体 {doneCount}/{total} · 状態は色・アイコン・文言で表示
         </Text>
         <Group gap="md">
           <Text size="xs" c="dimmed">
-            <span className="ugv-legend-mark is-done">✔</span> 済
+            <span className="ugv-legend-mark is-done">
+              <IconCheck size={10} stroke={2.5} />
+            </span>{" "}
+            済
           </Text>
           <Text size="xs" c="dimmed">
             <span className="ugv-legend-mark is-next">●</span> 次
@@ -173,7 +187,7 @@ export function FlowRail({ steps, phases, selectedId, hintStepId, onSelect }: Pr
           const active = s.id === selectedId;
           const isNext = s.id === hintStepId;
           const prevDone = i === 0 || Boolean(steps[i - 1]?.done);
-          const mark = s.done ? "✔" : isNext ? "●" : active ? "◎" : s.optional ? "◇" : String(s.n);
+          const StepIcon = STEP_GLYPHS[s.id];
           const cls = [
             "ugv-spine-step",
             s.done ? "is-done" : "",
@@ -211,8 +225,20 @@ export function FlowRail({ steps, phases, selectedId, hintStepId, onSelect }: Pr
                     s.unit || ""
                   }`}
                 >
-                  <span className="ugv-spine-mark" aria-hidden>
-                    {mark}
+                  <span className="ugv-spine-glyph" aria-hidden>
+                    {s.done ? (
+                      <IconCheck size={16} stroke={2.4} />
+                    ) : StepIcon ? (
+                      <StepIcon size={16} stroke={1.8} />
+                    ) : s.optional ? (
+                      <IconDiamond size={14} stroke={1.8} />
+                    ) : isNext ? (
+                      <IconCircleDot size={16} stroke={1.8} />
+                    ) : (
+                      <span style={{ fontFamily: '"Barlow Condensed", sans-serif', fontWeight: 700 }}>
+                        {s.n}
+                      </span>
+                    )}
                   </span>
                   <span className="ugv-spine-meta">
                     <span className="ugv-spine-phase">{s.phase || ""}</span>
@@ -255,7 +281,7 @@ export function FlowProgress({
         <div>
           <Text className="ugv-kicker">Mission flow</Text>
           <Group gap="sm" align="baseline">
-            <Text className="ugv-brand" style={{ fontSize: "1.6rem" }}>
+            <Text className="ugv-brand ugv-kpi-value" style={{ fontSize: "1.6rem" }}>
               {doneCount}
               <Text span c="dimmed" style={{ fontSize: "1rem" }}>
                 /{total}
