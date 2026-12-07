@@ -15,8 +15,8 @@ AUTOE2E_TASKS = {"autoe2e", "auto_e2e", "autoe2e_finetune"}
 
 
 def runner_for(kind: str, payload: dict) -> str:
-    """どのワーカーが実行するか。AutoE2E / CARLA 起動はホスト、他は docker。"""
-    if kind in {"carla_launch", "carla_stop"}:
+    """どのワーカーが実行するか。AutoE2E / CARLA 起動・閉ループ評価はホスト、他は docker。"""
+    if kind in {"carla_launch", "carla_stop", "sim_eval"}:
         return "host"
     if kind == "build_dataset" and payload.get("task") in AUTOE2E_TASKS:
         return "host"
@@ -177,6 +177,8 @@ def _dispatch(kind: str, payload: dict) -> dict:
             payload.get("name") or payload["dataset_id"],
             payload.get("task", "obstacle_cls"),
             mission_id=payload.get("mission_id"),
+            mission_ids=payload.get("mission_ids"),
+            sample_ids=payload.get("sample_ids"),
             autoe2e_rig=payload.get("autoe2e_rig"),
             prepare_pose=bool(payload.get("prepare_pose", True)),
         )
@@ -197,6 +199,16 @@ def _dispatch(kind: str, payload: dict) -> dict:
             payload.get("gate_name", "staging"),
             payload.get("target_status", "staging"),
             payload.get("mission_mode", "training"),
+        )
+    if kind == "sim_eval":
+        from ugv_mlops.sim_eval import run_sim_eval
+
+        return run_sim_eval(
+            payload["run_id"],
+            mode=payload.get("mode") or "closedloop",
+            launch_carla=bool(payload.get("launch_carla", True)),
+            map_name=payload.get("map_name") or "Town01",
+            duration_sec=int(payload.get("duration_sec") or 60),
         )
     if kind == "package":
         from ugv_mlops.package import build_update_package

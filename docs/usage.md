@@ -2,7 +2,7 @@
 
 学習・データセット構築・署名・車載同期は、**起動後はインターネット不要**です。クラウド API も呼びません。
 
-入口の画面 http://127.0.0.1:8080 に、ダッシュボードと 11 工程が出ます（定義は [pipeline-stages.md](pipeline-stages.md)）。学習タスク（`obstacle_cls` / `detection` / `e2e` / `autoe2e`）は [tasks.md](tasks.md)。四脚 PJ の層に合わせた一連の流れは [workflow.md](workflow.md)、アノテーション分担は [annotation.md](annotation.md)、ツール内部のつながりは [design.md](design.md) です。**別の Windows PC に初めて載せるとき**は [setup-windows.md](setup-windows.md) です。
+入口の画面は http://127.0.0.1:8080/react/（`/` もここへ転送）です。ダッシュボードと 11 工程が出ます（定義は [pipeline-stages.md](pipeline-stages.md)）。学習タスク（`obstacle_cls` / `detection` / `e2e` / `autoe2e`）は [tasks.md](tasks.md)。四脚 PJ の層に合わせた一連の流れは [workflow.md](workflow.md)、アノテーション分担は [annotation.md](annotation.md)、ツール内部のつながりは [design.md](design.md) です。**別の Windows PC に初めて載せるとき**は [setup-windows.md](setup-windows.md) です。ポータル UI の再ビルドは `scripts/portal-build.ps1`（成果物は `services/portal/react`）。旧 HTML は `/legacy.html` に残しています。
 
 ## ランニングコスト
 

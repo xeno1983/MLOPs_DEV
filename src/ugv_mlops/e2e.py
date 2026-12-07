@@ -28,14 +28,23 @@ def build_e2e_dataset(
     train_ratio: float = 0.7,
     val_ratio: float = 0.15,
     mission_id: str | None = None,
+    mission_ids: list[str] | None = None,
+    sample_ids: list[str] | None = None,
 ) -> dict:
     """Time-align camera frames with action/imu/gnss/lidar for E2E driving clones."""
+    from ugv_mlops.dataset import _normalize_ids
+
+    selected_missions = _normalize_ids(mission_ids, mission_id)
+    selected_samples = set(_normalize_ids(sample_ids))
+
     work = settings.work_path / "datasets" / dataset_id
     if work.exists():
         shutil.rmtree(work)
     work.mkdir(parents=True, exist_ok=True)
 
-    cameras, series = _load_e2e_sources(mission_id=mission_id)
+    cameras, series = _load_e2e_sources(mission_ids=selected_missions or None)
+    if selected_samples:
+        cameras = [c for c in cameras if str(c.get("sample_id")) in selected_samples]
     if not cameras:
         raise RuntimeError("E2E 用のカメラサンプルがありません。先に ROS2 bag か画像を ingest してください。")
     actions = series.get("action") or []
@@ -185,12 +194,15 @@ def train_e2e(dataset_version_id: str, stage: str | None = None) -> dict:
     }
 
 
-def _load_e2e_sources(mission_id: str | None = None) -> tuple[list[dict], dict[str, list[dict]]]:
-    params: dict = {}
-    mission_filter = ""
-    if mission_id:
-        mission_filter = " AND mission_id = :mid"
-        params["mid"] = mission_id
+def _load_e2e_sources(
+    mission_id: str | None = None,
+    mission_ids: list[str] | None = None,
+) -> tuple[list[dict], dict[str, list[dict]]]:
+    from ugv_mlops.dataset import _normalize_ids, _sql_in
+
+    selected = _normalize_ids(mission_ids, mission_id)
+    mission_filter, params = _sql_in("mission_id", selected, "mid")
+    action_mission_filter, action_params = _sql_in("mission_id", selected, "amid")
     with connect() as conn:
         cameras = conn.execute(
             text(
@@ -200,20 +212,22 @@ def _load_e2e_sources(mission_id: str | None = None) -> tuple[list[dict], dict[s
                 WHERE modality LIKE 'camera%'
                   AND (declassified = TRUE OR classification = 'UNCLASSIFIED')
                   AND mission_id IN (
-                    SELECT mission_id FROM learning_sample WHERE modality = 'action'{mission_filter}
+                    SELECT mission_id FROM learning_sample
+                    WHERE modality IN ('action', 'cmd_vel')
+                    {action_mission_filter}
                   )
                   {mission_filter}
                 ORDER BY ts, sample_id
                 """
             ),
-            params,
+            {**params, **action_params},
         ).mappings().all()
         streams = conn.execute(
             text(
                 f"""
                 SELECT sample_id, object_uri, modality
                 FROM learning_sample
-                WHERE modality IN ('imu', 'gnss', 'odom', 'action', 'lidar')
+                WHERE modality IN ('imu', 'gnss', 'odom', 'action', 'cmd_vel', 'lidar')
                   {mission_filter}
                 ORDER BY created_at
                 """
@@ -226,7 +240,7 @@ def _load_e2e_sources(mission_id: str | None = None) -> tuple[list[dict], dict[s
         uri = row["object_uri"] or ""
         if not str(uri).endswith(".jsonl"):
             continue
-        mod = row["modality"]
+        mod = "action" if row["modality"] == "cmd_vel" else row["modality"]
         bucket, key = parse_s3_uri(uri)
         dest = settings.work_path / "series-cache" / f"{row['sample_id']}_{mod}.jsonl"
         dest.parent.mkdir(parents=True, exist_ok=True)

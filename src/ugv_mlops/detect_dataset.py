@@ -22,26 +22,46 @@ def build_detection_dataset(
     name: str,
     train_ratio: float = 0.7,
     val_ratio: float = 0.15,
+    mission_ids: list[str] | None = None,
+    sample_ids: list[str] | None = None,
 ) -> dict:
     """Assemble bbox-labeled camera samples into a COCO-format dataset zip."""
+    from ugv_mlops.dataset import _normalize_ids, _sql_in
+
+    selected_missions = _normalize_ids(mission_ids)
+    selected_samples = _normalize_ids(sample_ids)
+
     work = settings.work_path / "datasets" / dataset_id
     if work.exists():
         shutil.rmtree(work)
     work.mkdir(parents=True, exist_ok=True)
 
+    params: dict = {}
+    extra_filter = ""
+    if selected_samples:
+        clause, extra = _sql_in("s.sample_id", selected_samples, "sid")
+        extra_filter += clause
+        params.update(extra)
+    elif selected_missions:
+        clause, extra = _sql_in("s.mission_id", selected_missions, "mid")
+        extra_filter += clause
+        params.update(extra)
+
     with connect() as conn:
         rows = conn.execute(
             text(
-                """
+                f"""
                 SELECT s.sample_id, s.object_uri, s.width, s.height, a.label_json
                 FROM learning_sample s
                 JOIN annotation a ON a.sample_id = s.sample_id
                 WHERE a.label_type = 'bbox'
                   AND s.modality LIKE 'camera%'
                   AND (s.declassified = TRUE OR s.classification = 'UNCLASSIFIED')
+                  {extra_filter}
                 ORDER BY s.sample_id
                 """
-            )
+            ),
+            params,
         ).mappings().all()
     grouped: dict[str, dict] = {}
     for row in rows:

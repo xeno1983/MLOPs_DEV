@@ -52,6 +52,9 @@ class DatasetReq(BaseModel):
     name: str | None = None
     task: str = "obstacle_cls"
     mission_id: str | None = None
+    # 登録済みミッション／サンプルから絞って版切り（UI の選択結果）
+    mission_ids: list[str] | None = None
+    sample_ids: list[str] | None = None
     # task=autoe2e: 車両 bag 用 rig パス（空なら work/autoe2e/rigs/<mission>.yaml → AUTOE2E_RIG）
     autoe2e_rig: str | None = None
     # GNSS のみの bag なら /autoe2e/odometry を自動合成してから切出し
@@ -70,6 +73,14 @@ class GateReq(BaseModel):
     gate_name: str = "staging"
     target_status: str = "staging"
     mission_mode: str = "training"
+
+
+class SimEvalReq(BaseModel):
+    run_id: str
+    mode: str = "closedloop"  # openloop | closedloop
+    launch_carla: bool = True
+    map_name: str = "Town01"
+    duration_sec: int = 60
 
 
 class PackageReq(BaseModel):
@@ -312,33 +323,33 @@ def pipeline() -> dict:
         {
             "id": "sim_generate",
             "n": 1,
-            "title": "シミュでデータを作る",
+            "title": "シミュレータでデータを作る",
             "tool": "CARLA / Autoware_e2e（compose 外）",
             "phase": "取得",
             "count": sim_acks,
             "unit": "確認済",
             "optional": True,
-            "how": "CARLA 等で rosbag2 を録り data/inbox へ。実機だけならスキップ可。docs/pipeline-stages.md。",
+            "how": "CARLA などで rosbag2 を録画し data/inbox へ置きます。実機データだけの場合はスキップ可。",
         },
         {
             "id": "collect",
             "n": 2,
-            "title": "帰還／シミュ結果を置く",
+            "title": "走行データを受け渡しフォルダへ置く",
             "tool": "data/inbox",
             "phase": "取得",
             "count": missions,
             "unit": "ミッション",
-            "how": "data/inbox/<mission>/ へ bag または画像。実機・シミュ・公開サンプルは同じ入口。",
+            "how": "data/inbox/<mission>/ に bag または画像をコピーします。実機・シミュ・公開サンプルは同じ入口です。",
         },
         {
             "id": "ingest",
             "n": 3,
-            "title": "カタログへ取り込む",
+            "title": "走行データをカタログに登録する",
             "tool": "Catalog / SeaweedFS raw",
             "phase": "取得",
             "count": samples,
             "unit": "サンプル",
-            "how": "取込（追跡・パース・保管）。cameras / lidar / cmd_vel を SeaweedFS と LakeFS へ。",
+            "how": "追跡・パース・保管を行い、cameras / lidar / cmd_vel を SeaweedFS と LakeFS へ入れます。",
         },
         {
             "id": "data_qa",
@@ -348,39 +359,39 @@ def pipeline() -> dict:
             "phase": "取得",
             "count": data_qa_n,
             "unit": "確認済",
-            "how": "カメラ・action・トピックを確認し合格を記録。空 bag のまま版切りしない。",
+            "how": "カメラ・action・トピックを確認し、合格を記録します。空の bag のままデータセットは作らないでください。",
         },
         {
             "id": "annotate",
             "n": 5,
             "title": "ラベルを付ける",
             "tool": "Label Studio / SALT / SAM",
-            "phase": "教師",
+            "phase": "ラベル",
             "count": labeled,
             "unit": "ラベル済み",
             "optional": e2e_ready,
-            "how": "画像は Label Studio、点群は SALT、Freespace は SAM。E2E（cmd_vel）はスキップ可。",
+            "how": "画像は Label Studio、点群は SALT、Freespace は SAM。E2E（cmd_vel）ではスキップ可。",
         },
         {
             "id": "label_review",
             "n": 6,
-            "title": "ラベル・センサを突き合わせ確認",
+            "title": "ラベルとセンサを照合する",
             "tool": "Xtreme1 :8190",
-            "phase": "教師",
+            "phase": "ラベル",
             "count": label_rev_n,
             "unit": "確認済",
             "optional": e2e_ready,
-            "how": "Xtreme1 でカメラと点群を確認し合格を記録。Freespace マスクには使わない。",
+            "how": "Xtreme1 でカメラと点群を見比べ、合格を記録します。Freespace マスク作成には使いません。",
         },
         {
             "id": "dataset",
             "n": 7,
-            "title": "学習用データセットを切る",
+            "title": "学習用データセットを作る",
             "tool": "SeaweedFS datasets + LakeFS",
             "phase": "学習",
             "count": datasets,
-            "unit": "版",
-            "how": "obstacle_cls / detection / e2e / autoe2e。知覚はラベル必須。autoe2e は bag から scene を切る。",
+            "unit": "データセット版",
+            "how": "obstacle_cls / detection / e2e / autoe2e。知覚はラベル必須。autoe2e は bag から scene を切り出します。",
         },
         {
             "id": "train",
@@ -390,17 +401,20 @@ def pipeline() -> dict:
             "phase": "学習",
             "count": runs,
             "unit": "実験",
-            "how": "分類は精度、検出は mAP@0.5、E2E は MAE、AutoE2E は ADE/FDE。指標は MLflow。",
+            "how": "分類は精度、検出は mAP@0.5、E2E は MAE、AutoE2E は ADE/FDE。指標は MLflow で確認できます。",
         },
         {
             "id": "gate",
             "n": 9,
-            "title": "指標で通す",
-            "tool": "ゲート + 署名",
+            "title": "学習結果を評価して合格にする",
+            "tool": "オフライン指標 + CARLA 閉ループ + 署名",
             "phase": "学習",
             "count": passed,
             "unit": "合格モデル",
-            "how": "staging / production / smoke。通ったものだけ署名される。",
+            "how": (
+                "オフライン指標のゲートに加え、e2e/autoe2e では CARLA 閉ループ評価（POST /sim-eval）を推奨します。"
+                "合格したものだけ署名されます。"
+            ),
         },
         {
             "id": "lighten",
@@ -411,71 +425,71 @@ def pipeline() -> dict:
             "count": light_n,
             "unit": "軽量モデル",
             "optional": True,
-            "how": "合格モデルから ONNX 等を切る。既に小さい成果物ならスキップ可。TensorRT は車載側。",
+            "how": "合格モデルから ONNX などを書き出します。既に小さい成果物ならスキップ可。TensorRT は車載側です。",
         },
         {
             "id": "package_sync",
             "n": 11,
-            "title": "梱包して UGV へ同期",
+            "title": "パッケージを UGV へ送る",
             "tool": "SeaweedFS packages + chunk",
             "phase": "配備",
             "count": acked,
             "unit": "配送完了",
-            "how": "パッケージ作成とチャンク同期。S1 は小さい成果物のみ。",
+            "how": "パッケージを作成し、車両へチャンク同期します。S1 は小さい成果物のみ対象です。",
         },
     ]
     for step in steps:
         step["done"] = int(step["count"] or 0) > 0
 
     if samples == 0:
-        hint = "シミュ（工程1）か実機データを data/inbox に置き、工程2〜3で取り込んでください。"
+        hint = "シミュレータ（工程1）か実機データを data/inbox（受け渡しフォルダ）に置き、工程2〜3でカタログ登録してください。"
         hint_step = "collect" if missions == 0 else "ingest"
     elif data_qa_n == 0:
-        hint = "取込済みです。工程4でデータ中身を確認してください。"
+        hint = "カタログ登録済みです。工程4でデータの中身を確認してください。"
         hint_step = "data_qa"
     elif labeled == 0 and actions == 0:
-        hint = "工程5で Label Studio / SALT でラベルを付けるか、E2E 用に cmd_vel 付き bag を入れてください。"
+        hint = "工程5で Label Studio / SALT によりラベルを付けるか、E2E 用に cmd_vel 付き bag を入れてください。"
         hint_step = "annotate"
     elif labeled == 0 and actions > 0 and label_rev_n == 0 and data_qa_n > 0:
         # E2E path: allow skip annotate; nudge dataset after QA
         if datasets == 0:
-            hint = "E2E（cmd_vel 教師）なら工程5–6をスキップしてデータセットを切れます。"
+            hint = "E2E（cmd_vel が教師）なら工程5–6をスキップして、データセットを作成できます。"
             hint_step = "dataset"
         elif runs == 0:
-            hint = "データセットがあります。学習を回してください。"
+            hint = "データセットがあります。学習を実行してください。"
             hint_step = "train"
         elif passed == 0:
-            hint = "学習済みです。ゲートで評価・署名してください。"
+            hint = "学習済みです。工程9で数値を見て合格判定し、通過したら署名してください。"
             hint_step = "gate"
         elif light_n == 0 and packages == 0:
-            hint = "合格モデルがあります。工程10で軽量化するか、工程11で梱包・同期してください。"
+            hint = "合格モデルがあります。工程10で軽量化するか、工程11で車両へ送ってください。"
             hint_step = "lighten"
         elif acked == 0:
-            hint = "パッケージを作り UGV へ同期してください。"
+            hint = "パッケージを作り、車両へ送ってください。"
             hint_step = "package_sync"
         else:
-            hint = "閉ループが一巡しています。新しいミッションを inbox に足すと次の版が切れます。"
+            hint = "一連の流れが一巡しました。新しい走行データを受け渡しフォルダ（data/inbox）に追加すると、次の学習用データ版を作れます。"
             hint_step = "package_sync"
     elif labeled > 0 and label_rev_n == 0:
-        hint = "ラベルがあります。工程6で Xtreme1 突き合わせ確認をしてください。"
+        hint = "ラベルがあります。工程6で Xtreme1 による照合を行ってください。"
         hint_step = "label_review"
     elif datasets == 0:
-        hint = "確認済みです。データセットの版を切ってください。"
+        hint = "確認済みです。学習用データセットを作成してください。"
         hint_step = "dataset"
     elif runs == 0:
-        hint = "データセットがあります。学習を回してください。"
+        hint = "データセットがあります。学習を実行してください。"
         hint_step = "train"
     elif passed == 0:
-        hint = "学習済みです。ゲートで評価・署名してください。"
+        hint = "学習済みです。工程9で数値を見て合格判定し、通過したら署名してください。"
         hint_step = "gate"
     elif light_n == 0 and packages == 0:
-        hint = "合格モデルがあります。工程10で軽量化するか、既に小さければ工程11へ。"
+        hint = "合格モデルがあります。工程10で軽量化するか、既に小さければ工程11へ進んでください。"
         hint_step = "lighten"
     elif acked == 0:
-        hint = "梱包して UGV へ同期してください（工程11）。"
+        hint = "パッケージを作り、車両へ送ってください（工程11）。"
         hint_step = "package_sync"
     else:
-        hint = "閉ループが一巡しています。新しいミッションを inbox に足すと次の版が切れます。"
+        hint = "一連の流れが一巡しました。新しい走行データを受け渡しフォルダ（data/inbox）に追加すると、次の学習用データ版を作れます。"
         hint_step = "package_sync"
     if issues_open > 0:
         hint = f"未解決の課題が {issues_open} 件あります。ポータルの「課題」タブでモデルに紐づけて追跡してください。"
@@ -490,7 +504,7 @@ def pipeline() -> dict:
         "hint": hint,
         "hint_step": hint_step,
         "steps": steps,
-        "phases": ["取得", "教師", "学習", "配備"],
+        "phases": ["取得", "ラベル", "学習", "配備"],
         "totals": {
             "missions": missions,
             "samples": samples,
@@ -1363,6 +1377,18 @@ def ingest(req: IngestReq) -> dict:
     return {"job_id": enqueue("ingest", req.model_dump())}
 
 
+@app.get("/datasets/eligible")
+def datasets_eligible(
+    task: str = "obstacle_cls",
+    mission_id: str | None = None,
+    limit: int = 400,
+) -> dict:
+    """データセット生成用: Catalog 登録済みでタスクに使えるミッション／サンプル一覧。"""
+    from ugv_mlops.dataset import list_eligible_sources
+
+    return jsonable_encoder(list_eligible_sources(task=task, mission_id=mission_id, limit=limit))
+
+
 @app.post("/datasets/build")
 def build(req: DatasetReq) -> dict:
     JOBS_ENQUEUED.labels("build_dataset").inc()
@@ -1388,6 +1414,13 @@ def gate(req: GateReq) -> dict:
     return {"job_id": enqueue("gate", req.model_dump())}
 
 
+@app.post("/sim-eval")
+def sim_eval(req: SimEvalReq) -> dict:
+    """学習済み run を CARLA 上で評価（工程9の閉ループ側）。host worker 必須。"""
+    JOBS_ENQUEUED.labels("sim_eval").inc()
+    return {"job_id": enqueue("sim_eval", req.model_dump()), "runner": "host"}
+
+
 @app.get("/packages")
 def list_packages() -> list[dict]:
     with connect() as conn:
@@ -1402,6 +1435,46 @@ def list_packages() -> list[dict]:
             )
         ).mappings().all()
     return [dict(r) for r in rows]
+
+
+@app.get("/sync")
+def list_sync(limit: int = 80) -> dict:
+    """UGV 配送（同期）の一覧。ダッシュボード KPI からの確認用。"""
+    limit = max(1, min(int(limit or 80), 200))
+    with connect() as conn:
+        rows = conn.execute(
+            text(
+                """
+                SELECT st.tx_id, st.package_id, st.vehicle_id, st.status,
+                       st.bytes_sent, st.created_at, st.updated_at,
+                       p.model_id, p.target_stage, p.size_bytes,
+                       m.name AS model_name, m.status AS model_status
+                FROM sync_transaction st
+                LEFT JOIN update_package p ON p.package_id = st.package_id
+                LEFT JOIN model_version m ON m.model_id = p.model_id
+                ORDER BY st.updated_at DESC NULLS LAST, st.created_at DESC
+                LIMIT :n
+                """
+            ),
+            {"n": limit},
+        ).mappings().all()
+        counts = conn.execute(
+            text("SELECT status, count(*)::int AS n FROM sync_transaction GROUP BY status")
+        ).mappings().all()
+    by_status = {str(r["status"]): int(r["n"]) for r in counts}
+    return jsonable_encoder(
+        {
+            "items": [dict(r) for r in rows],
+            "counts": {
+                "acked": int(by_status.get("acked", 0)),
+                "pending": int(by_status.get("pending", 0)),
+                "sending": int(by_status.get("sending", 0)),
+                "partial": int(by_status.get("partial", 0)),
+                "failed": int(by_status.get("failed", 0)),
+                "total": sum(by_status.values()),
+            },
+        }
+    )
 
 
 @app.post("/packages")

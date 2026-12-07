@@ -10,10 +10,10 @@
 
 | フェーズ | 工程 | 目的 |
 |----------|------|------|
-| 取得 | 1–4 | シミュ／帰還データを inbox → Catalog へ入れ、中身を確認する |
-| 教師 | 5–6 | 知覚ラベルを付け、Xtreme1 で突き合わせる（E2E はスキップ可） |
-| 学習 | 7–9 | 版切り → 学習 → 指標ゲート |
-| 配備 | 10–11 | 軽量化 → 梱包・UGV 同期 |
+| 取得 | 1–4 | シミュ／実機データを inbox → Catalog へ入れ、中身を確認する |
+| ラベル | 5–6 | 知覚ラベルを付け、Xtreme1 で照合する（E2E はスキップ可） |
+| 学習 | 7–9 | データセット作成 → 学習 → 評価（オフライン指標＋任意で CARLA 閉ループ）→ ゲート署名 |
+| 配備 | 10–11 | 軽量化 → パッケージを UGV へ送る |
 
 ```mermaid
 flowchart TB
@@ -23,7 +23,7 @@ flowchart TB
     S3[3_ingest]
     S4[4_data_qa]
   end
-  subgraph label [教師]
+  subgraph label [ラベル]
     S5[5_annotate]
     S6[6_label_review]
   end
@@ -49,17 +49,17 @@ flowchart TB
 
 | # | id | タイトル | 主ツール | Catalog 契約 | 実処理 |
 |---|-----|----------|----------|--------------|--------|
-| 1 | `sim_generate` | シミュでデータを作る | Autoware_e2e / CARLA（compose 外）。**既定は** `start-carla-offroad.ps1`（ROS 無し WASD+bag）。代替: mining_sim + ros2 bag | `POST /carla/launch` → import → `POST /pipeline/sim-generate` | **mission_id + bag 実体**必須。失敗は工程を進めない。詳細 [carla.md](carla.md) |
-| 2 | `collect` | 帰還／シミュ結果を置く | `data/inbox` | ホスト FS | オペレータがコピー（API 書込なし） |
+| 1 | `sim_generate` | シミュレータでデータを作る | Autoware_e2e / CARLA（compose 外）。**既定は** `start-carla-offroad.ps1`（ROS 無し WASD+bag）。代替: mining_sim + ros2 bag | `POST /carla/launch` → import → `POST /pipeline/sim-generate` | **mission_id + bag 実体**必須。失敗は工程を進めない。詳細 [carla.md](carla.md) |
+| 2 | `collect` | 実機・シミュのデータを置く | `data/inbox` | ホスト FS | オペレータがコピー（API 書込なし） |
 | 3 | `ingest` | カタログへ取り込む | Catalog / Worker / SeaweedFS / LakeFS | `POST /ingest` | パース・SeaweedFS・LakeFS commit |
 | 4 | `data_qa` | 取込データを確認する | データタブ + preview | `POST /data-qa` | カメラ/action/件数検査。不合格はジョブ失敗 |
 | 5 | `annotate` | ラベルを付ける | Label Studio / SALT / SAM | `POST /annotate/init` | dump＋LS 投入（失敗はジョブ失敗）。E2E スキップ可 |
-| 6 | `label_review` | ラベル・センサを突き合わせ確認 | Xtreme1 `:8190` | `POST /label-review` | ラベル or cmd_vel 必須。監査 |
-| 7 | `dataset` | 学習用データセットを切る | SeaweedFS `datasets` + LakeFS | `POST /datasets/build` | 版切り（`mission_id` で絞り可） |
+| 6 | `label_review` | ラベルとセンサを照合する | Xtreme1 `:8190` | `POST /label-review` | ラベル or cmd_vel 必須。監査 |
+| 7 | `dataset` | 学習用データセットを作る | SeaweedFS `datasets` + LakeFS | `POST /datasets/build` | データセット版の作成（`mission_id` で絞り可） |
 | 8 | `train` | 学習する | MLflow + Worker | `POST /train` | 実学習 |
-| 9 | `gate` | 指標で通す | ゲート + 署名 | `POST /gate` | 指標＋**実サイズ**＋署名 |
+| 9 | `gate` | 評価して合格にする | オフライン指標 +（e2e/autoe2e）CARLA 閉ループ + 署名 | `POST /sim-eval` → `POST /gate` | 学習指標／holdout に加え、走行系は CARLA 評価を推奨。合格したものだけ署名。シミュは工程1（データ生成）とは別用途 |
 | 10 | `lighten` | モデルを軽量化する | Worker | `POST /models/export` | ONNX/adapter。失敗は偽成功しない。S1 は adapter 等 |
-| 11 | `package_sync` | 梱包して UGV へ同期 | SeaweedFS + chunk | `/packages` → `/sync` → `/chunk` | zip 作成後、`data/work/vehicles/<車両>/inbox/` へ実書き込み |
+| 11 | `package_sync` | パッケージを UGV へ送る | SeaweedFS + chunk | `/packages` → `/sync` → `/chunk` | zip 作成後、`data/work/vehicles/<車両>/inbox/` へ実書き込み |
 
 ---
 
@@ -67,7 +67,7 @@ flowchart TB
 
 | 条件 | スキップしてよい工程 |
 |------|----------------------|
-| 実機帰還のみ（シミュなし） | 1 |
+| 実機データのみ（シミュなし） | 1 |
 | `task=e2e`（cmd_vel が教師） / `task=autoe2e`（scene 切出し） | 5, 6 |
 | 成果物が既に `onnx` / `adapter` で対象段のサイズ制限内 | 10 |
 | 公開デモ（smoke） | 1 と、必要なら 10。ゲートは `smoke` |

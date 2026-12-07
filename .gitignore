@@ -40,3 +40,5 @@ mlruns/
 Thumbs.db
 
 .venv-gpuworker/
+services/portal-app/node_modules/
+services/portal/react/
